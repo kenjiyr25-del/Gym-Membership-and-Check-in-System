@@ -4,6 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#141518" />
+  <!-- Installable app (members only: no other page links this manifest) -->
+  <link rel="manifest" href="/member.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ChargeUp" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <title>Member portal · ChargeUp Gym</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -44,13 +51,89 @@
   const ready = Promise.all([
     fetch('/api/stripe/config').then((r) => r.json()).then((c) => { stripe = c; }).catch(() => {}),
     fetch('/api/plans').then((r) => r.json()).then((d) => { plans = d.plans || []; }).catch(() => {}),
+    fetch('/api/config').then((r) => r.json()).then((c) => { if (c.timeZone) timeZone = c.timeZone; }).catch(() => {}),
   ]);
   const renewWhere = () => (stripe.enabled ? 'Renew online below or at the front desk' : 'Renew at the front desk');
+
+  // ---------- offline: the card stays on the phone ----------
+  // After one login with internet, the member's card (name, ID, QR, plan, history) is saved
+  // on this phone. With no internet the app opens that saved card, so the QR still works at the gate.
+  const CARD_KEY = 'gym_member_card';
+  let timeZone = 'Asia/Manila';
+  const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  const cardCache = {
+    read() {
+      try { const v = JSON.parse(localStorage.getItem(CARD_KEY)); return v && v.data ? v : null; } catch (e) { return null; }
+    },
+    write(data) {
+      try { localStorage.setItem(CARD_KEY, JSON.stringify({ saved_at: new Date().toISOString(), time_zone: timeZone, data })); } catch (e) { /* storage full or blocked */ }
+    },
+    clear() { try { localStorage.removeItem(CARD_KEY); } catch (e) { /* ignore */ } },
+  };
+  const dayNum = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+  function localToday(tz) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  // Same rules as src/services/membership.js, so a saved card shows TODAY's status, days left
+  // and battery (not the numbers from the day it was saved).
+  function freshen(d, tz) {
+    const today = localToday(tz);
+    const m = { ...d.member };
+    let status = 'none';
+    let daysLeft = null;
+    if (m.expiry_date) {
+      daysLeft = Math.round(dayNum(m.expiry_date) - dayNum(today));
+      if (daysLeft < 0) status = 'expired';
+      else status = daysLeft <= 3 ? 'expiring' : 'active';
+    }
+    let percent = 0;
+    let level = 'empty';
+    if (status === 'active' || status === 'expiring') {
+      const planDays = Math.round(dayNum(m.expiry_date) - dayNum(m.current_start)) + 1;
+      percent = Math.max(1, Math.min(100, Math.round(((daysLeft + 1) / planDays) * 100)));
+      if (daysLeft <= 3) level = 'critical';
+      else level = percent < 40 ? 'low' : 'full';
+    }
+    return {
+      ...d, today, member: { ...m, status, days_left: daysLeft, battery_percent: percent, battery_level: level },
+    };
+  }
+  const offlineBanner = (savedAt) => `<div id="offlineBar" style="margin-bottom:16px" class="rounded-2xl bg-amber-soft px-4 py-3 text-sm">
+      <b style="color:#FFA24C">You are offline.</b> Showing the card saved on this phone (updated ${escapeHtml(formatDateTime(savedAt))}). Your QR still works at the front desk.</div>`;
+
+  // ---------- install as an app ----------
+  let installEvent = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; renderInstall(); });
+  window.addEventListener('appinstalled', () => { installEvent = null; renderInstall(); });
+  function renderInstall() {
+    const box = document.getElementById('installBox');
+    if (!box) return;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isStandalone() || (!installEvent && !ios)) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="card p-5">
+      <p class="font-bold">Install the ChargeUp app</p>
+      <p class="mt-1 text-sm text-mute">${installEvent ? 'Add your member card to your home screen. It opens even without internet.' : 'On iPhone: tap the Share button, then “Add to Home Screen”. Your card will open even without internet.'}</p>
+      ${installEvent ? '<button id="installBtn" class="btn-lime mt-3 w-full py-3">Install app</button>' : ''}</div>`;
+    const b = document.getElementById('installBtn');
+    if (b) {
+      b.addEventListener('click', async () => {
+        installEvent.prompt();
+        await installEvent.userChoice.catch(() => {});
+        installEvent = null;
+        renderInstall();
+      });
+    }
+  }
 
   async function call(path, method = 'GET', body) {
     const headers = { 'Content-Type': 'application/json' };
     if (token.get()) headers['x-member-token'] = token.get();
-    const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    let res;
+    try {
+      res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) {
+      return { ok: false, status: 0, offline: true, data: { error: 'You are offline. Connect to the internet and try again.' } };
+    }
     const data = await res.json().catch(() => ({}));
     return { ok: res.ok, status: res.status, data };
   }
@@ -77,7 +160,7 @@
           <button class="btn-lime mt-5 w-full py-3.5">See my pass ${icon('arrow', 18, 2.5)}</button>
           <p class="mt-5 text-center text-sm text-mute">Forgot your PIN? Ask the front desk to reset it.</p>
         </form>
-        <p class="mt-5 text-center text-sm text-mute">Gym staff? <a href="/" class="font-semibold text-lime">Staff login</a></p>
+        ${isStandalone() ? '' : '<p class="mt-5 text-center text-sm text-mute">Gym staff? <a href="/" class="font-semibold text-lime">Staff login</a></p>'}
       </div>`;
     const form = document.getElementById('loginForm');
     (form.code.value ? form.pin : form.code).focus();
@@ -150,7 +233,7 @@
 
       <div class="portal-grid mt-5 grid gap-5 lg:grid-cols-[420px_1fr]">
         <section class="portal-me">
-          <div class="idcard ${expired ? 'is-off' : ''}">
+          <div id="idcard" class="idcard ${expired ? 'is-off' : ''}" style="cursor:zoom-in">
             <span class="idcard-mark">${Gym.logoMark(220)}</span>
             <div class="idcard-top">
               <div><p class="display idcard-brand">ChargeUp</p><p class="idcard-kicker">Digital member card</p></div>
@@ -165,11 +248,12 @@
                   <div><dt>Valid until</dt><dd>${formatDate(m.expiry_date)}</dd></div>
                 </dl>
               </div>
-              <button type="button" id="qrBtn" class="idcard-qr" aria-label="Show a bigger QR code"><img src="${d.qr}" alt="Your check-in QR code" /></button>
+              <button type="button" id="qrBtn" class="idcard-qr" aria-label="Open your card full screen"><img src="${d.qr}" alt="Your check-in QR code" /></button>
             </div>
           </div>
-          <p class="text-center text-xs text-mute">Tap the QR code to make it bigger at the front desk.</p>
+          <p class="text-center text-xs text-mute">Tap your card to open it full screen at the front desk.</p>
           <button id="pinBtn" class="btn-ghost w-full py-3">Change PIN</button>
+          <div id="installBox"></div>
 
           <div class="portal-battery card p-6">
             <p class="label">Membership battery</p>
@@ -235,26 +319,64 @@
           </div>
         </section>
       </div>`;
-    document.getElementById('qrBtn').addEventListener('click', () => openQr(d.qr, m));
+    // Tapping anywhere on the card (the QR button inside it bubbles up too) opens it full screen
+    document.getElementById('idcard').addEventListener('click', () => openCard(d));
     document.getElementById('pinBtn').addEventListener('click', openChangePin);
     app.querySelectorAll('[data-plan]').forEach((btn) => btn.addEventListener('click', () => payOnline(btn)));
+    renderInstall();
   }
 
-  // Full-screen QR so the front desk camera can read it easily
-  function openQr(qr, m) {
+  // Full-screen card, like a phone wallet pass: the whole card plus a big QR the front desk camera
+  // can read easily. The phone screen is kept awake while it is open.
+  function openCard(d) {
     const wrap = document.createElement('div');
-    wrap.className = 'fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black/90 p-6 text-center';
+    wrap.className = 'fixed inset-0 z-40 flex flex-col items-center gap-4 overflow-y-auto bg-ink p-4 text-center';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', 'Your member card');
     wrap.innerHTML = `
-      <img src="${qr}" alt="Your check-in QR code" class="qr-big rounded-3xl bg-white p-4" />
-      <p class="display text-3xl">${escapeHtml(m.full_name)}</p>
-      <p class="font-mono text-mute">${escapeHtml(m.member_code)}</p>
-      <button type="button" class="btn-lime px-8 py-3">Close</button>`;
+      <div class="flex w-full items-center justify-between" style="max-width:560px">
+        <p class="label">Show this at the front desk</p>
+        <button type="button" data-close class="btn-ghost h-10 w-10" aria-label="Close">${icon('x', 18)}</button>
+      </div>
+      <div id="cardSlot" class="w-full" style="max-width:560px"></div>
+      <div class="rounded-3xl bg-white p-4"><img src="${d.qr}" alt="Your check-in QR code" class="qr-big" /></div>
+      <p class="text-xs text-mute">The screen stays on while this is open. Hold it up to the scanner.</p>
+      <button type="button" data-close class="btn-lime px-8 py-3">Close</button>`;
+
+    // The same card, copied; its small QR button becomes plain (the big QR is right below)
+    const card = document.getElementById('idcard').cloneNode(true);
+    card.removeAttribute('id');
+    card.style.cursor = 'default';
+    card.style.maxWidth = '560px';
+    card.style.textAlign = 'left';
+    const small = card.querySelector('.idcard-qr');
+    const plain = document.createElement('div');
+    plain.className = small.className;
+    plain.innerHTML = small.innerHTML;
+    plain.style.cursor = 'default';
+    small.replaceWith(plain);
+    wrap.querySelector('#cardSlot').appendChild(card);
+
+    let lock = null;
+    let closed = false;
+    if (navigator.wakeLock) {
+      navigator.wakeLock.request('screen').then((l) => { lock = l; if (closed) l.release().catch(() => {}); }).catch(() => {});
+    }
     const onKey = (e) => { if (e.key === 'Escape') close(); };
-    function close() { wrap.remove(); document.removeEventListener('keydown', onKey); }
-    wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('button')) close(); });
+    function close() {
+      closed = true;
+      if (lock) lock.release().catch(() => {});
+      wrap.remove();
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    }
+    wrap.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
     document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
     document.body.appendChild(wrap);
-    wrap.querySelector('button').focus();
+    if (wrap.animate) wrap.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    wrap.querySelector('[data-close]').focus();
   }
 
   // Sends the member to Stripe's checkout page; Stripe brings them back to /member?paid=...
@@ -333,19 +455,39 @@
 
   async function load() {
     if (!token.get()) return showLogin();
-    app.innerHTML = '<p class="py-20 text-center text-mute">Loading your pass…</p>';
+    const cached = cardCache.read();
+    if (!cached) app.innerHTML = '<p class="py-20 text-center text-mute">Loading your pass…</p>';
     const res = await call('/api/member/me');
-    if (res.status === 401) { token.clear(); return showLogin(token.get() ? '' : 'Please log in again.'); }
-    if (!res.ok) { app.innerHTML = `<p class="py-20 text-center text-danger">${escapeHtml(res.data.error || 'Something went wrong')}</p>`; return null; }
-    render(res.data);
+    if (res.status === 401) { token.clear(); cardCache.clear(); return showLogin('Please log in again.'); }
+    if (res.ok) { cardCache.write(res.data); render(res.data); return null; }
+    // No internet (or the server is down): open the card saved on this phone
+    if (cached && (res.offline || res.status >= 500)) {
+      render(freshen(cached.data, cached.time_zone || timeZone));
+      app.insertAdjacentHTML('afterbegin', offlineBanner(cached.saved_at));
+      return null;
+    }
+    app.innerHTML = res.offline
+      ? '<p class="mx-auto max-w-md py-20 text-center text-mute">You are offline. Connect to the internet once and log in, and your card will be saved on this phone for next time.</p>'
+      : `<p class="py-20 text-center text-danger">${escapeHtml(res.data.error || 'Something went wrong')}</p>`;
     return null;
   }
 
   logoutBtn.addEventListener('click', async () => {
     await call('/api/member/logout', 'POST');
     token.clear();
+    cardCache.clear(); // the saved card leaves this phone
     showLogin();
   });
+
+  // Back online while the saved card is showing: refresh it
+  window.addEventListener('online', () => { if (token.get() && document.getElementById('offlineBar')) load(); });
+
+  // Service worker: lets the portal open with no internet (scope /member only; staff pages are untouched)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/member-sw.js', { scope: '/member' }).catch(() => {});
+    });
+  }
 
   ready.then(handleReturn).then(load);
 }());
