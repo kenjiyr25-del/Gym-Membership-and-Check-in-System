@@ -41,11 +41,17 @@
             <button type="button" data-tab="visits">Daily visits</button>
             <button type="button" data-tab="sales" class="hidden">Sales trend</button>
           </div>
-          <select id="daysSelect" aria-label="Date range" class="rounded-full border border-line bg-ink px-4 py-2 text-sm font-semibold text-paper">
-            <option value="7">Last 7 days</option>
-            <option value="30" selected>Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
+          <div id="daysSelect" data-value="30" class="relative">
+            <button type="button" id="daysButton" aria-haspopup="listbox" aria-expanded="false" class="flex items-center gap-3 rounded-full border border-line bg-ink px-4 py-2 text-sm font-semibold text-paper hover:border-lime focus:border-lime focus:outline-none">
+              <span id="daysLabel" class="whitespace-nowrap">Last 30 days</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div id="daysMenu" role="listbox" aria-label="Date range" class="absolute left-0 right-0 top-full z-20 mt-2 hidden space-y-1 rounded-2xl border border-line bg-ink p-1 shadow-2xl">
+              <button type="button" role="option" data-value="7" aria-selected="false" class="block w-full whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm font-semibold text-paper hover:bg-raised focus:bg-raised focus:outline-none aria-selected:bg-lime aria-selected:text-ink">Last 7 days</button>
+              <button type="button" role="option" data-value="30" aria-selected="true" class="block w-full whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm font-semibold text-paper hover:bg-raised focus:bg-raised focus:outline-none aria-selected:bg-lime aria-selected:text-ink">Last 30 days</button>
+              <button type="button" role="option" data-value="90" aria-selected="false" class="block w-full whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm font-semibold text-paper hover:bg-raised focus:bg-raised focus:outline-none aria-selected:bg-lime aria-selected:text-ink">Last 90 days</button>
+            </div>
+          </div>
         </div>
         <div id="chartNote" class="mt-2 flex flex-wrap gap-4 text-sm text-mute"></div>
         <div class="dash-chart relative mt-3 h-64"><canvas id="statChart"></canvas></div>
@@ -248,7 +254,7 @@
       b.setAttribute('aria-pressed', String(on));
       b.className = `rounded-full px-4 py-2 text-sm font-bold ${on ? 'bg-lime text-ink' : 'text-mute hover:text-paper'}${b.dataset.tab === 'sales' && Gym.Auth.role !== 'owner' ? ' hidden' : ''}`;
     });
-    const days = document.getElementById('daysSelect').value;
+    const days = document.getElementById('daysSelect').dataset.value;
     const { data } = await api(`/api/stats/${ENDPOINTS[view]}?days=${days}`);
     if (mine === request) VIEWS[view](data);
   }
@@ -266,7 +272,44 @@
       <span class="tag ${c.method === 'qr' ? 'bg-lime/15 text-lime' : 'border border-line text-paper'}">${escapeHtml(c.method)}</span></div>`).join('');
   }
 
-  document.getElementById('daysSelect').addEventListener('change', () => loadStats().catch(showError));
+  // Date range dropdown (custom, so the open list matches the dashboard theme)
+  const daysBox = document.getElementById('daysSelect');
+  const daysButton = document.getElementById('daysButton');
+  const daysMenu = document.getElementById('daysMenu');
+  const daysOptions = [...daysMenu.querySelectorAll('[role="option"]')];
+  const selectedOption = () => daysOptions.find((o) => o.dataset.value === daysBox.dataset.value);
+  function openDays(open) {
+    daysMenu.classList.toggle('hidden', !open);
+    daysButton.setAttribute('aria-expanded', String(open));
+  }
+  daysButton.addEventListener('click', () => {
+    const open = daysMenu.classList.contains('hidden');
+    openDays(open);
+    if (open) selectedOption().focus();
+  });
+  daysMenu.addEventListener('click', (e) => {
+    const option = e.target.closest('[role="option"]');
+    if (!option) return;
+    openDays(false);
+    daysButton.focus();
+    if (option.dataset.value === daysBox.dataset.value) return;
+    daysBox.dataset.value = option.dataset.value;
+    document.getElementById('daysLabel').textContent = option.textContent;
+    daysOptions.forEach((o) => o.setAttribute('aria-selected', String(o === option)));
+    loadStats().catch(showError);
+  });
+  daysBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { openDays(false); daysButton.focus(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    openDays(true);
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    const at = daysOptions.indexOf(document.activeElement);
+    const next = at < 0 ? selectedOption() : daysOptions[(at + step + daysOptions.length) % daysOptions.length];
+    next.focus();
+  });
+  document.addEventListener('click', (e) => { if (!daysBox.contains(e.target)) openDays(false); });
+  daysBox.addEventListener('focusout', (e) => { if (e.relatedTarget && !daysBox.contains(e.relatedTarget)) openDays(false); });
   document.getElementById('tabs').addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (!button) return;
