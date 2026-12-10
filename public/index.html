@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#141518" />
+  <title>Dashboard · IronPulse Gym</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script src="/js/app.js"></script>
+  <script src="/vendor/chart-4.4.1.umd.min.js"></script>
+</head>
+<body class="min-h-screen pb-28 md:pb-12">
+  <div id="nav"></div>
+  <main class="mx-auto max-w-7xl space-y-5 px-4 pt-6 sm:px-8">
+    <p id="todayLabel" class="font-mono text-xs text-mute"></p>
+
+    <section class="grid gap-5 lg:grid-cols-[1.5fr_1fr_1fr]">
+      <div class="relative min-h-[260px] overflow-hidden rounded-[30px] bg-lime p-7 text-ink sm:min-h-[300px] sm:p-8">
+        <div id="heroPlates"></div>
+        <p class="relative text-xs font-extrabold tracking-[0.12em]">TODAY ON THE FLOOR</p>
+        <h1 class="display relative mt-3 text-[96px] leading-[0.9] sm:text-[120px]"><span id="heroCount">–</span><span class="block text-4xl leading-none sm:text-[44px]">members in</span></h1>
+        <p id="heroNote" class="relative mt-4 max-w-[260px] font-semibold"></p>
+      </div>
+      <div class="card flex flex-col p-7">
+        <p class="label">Active members</p>
+        <p class="display mt-auto pt-6 text-7xl leading-none"><span id="activeCount">–</span><span id="totalCount" class="text-3xl text-mute"></span></p>
+        <p id="activeNote" class="mt-2 text-mute"></p>
+        <div id="statusBar" class="mt-4 flex h-2 gap-1"></div>
+      </div>
+      <div class="card flex flex-col p-7" id="thirdCard"></div>
+    </section>
+
+    <section class="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+      <div class="card p-6 sm:p-7">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="display text-3xl">Peak hours</h2>
+          <select id="daysSelect" class="rounded-full border border-line bg-ink px-4 py-2 text-sm font-semibold text-mute">
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option>
+          </select>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-4 text-xs text-mute">
+          <span class="flex items-center gap-1.5"><i class="inline-block h-3 w-3 rounded bg-[#5B616C]"></i>Average per hour</span>
+          <span class="flex items-center gap-1.5"><i class="inline-block h-3 w-3 rounded bg-lime"></i>Busiest hour</span>
+          <span class="flex items-center gap-1.5"><i class="inline-block h-3 w-3 rounded-full bg-paper"></i>Today</span>
+        </div>
+        <div class="relative mt-4 h-64"><canvas id="peakChart"></canvas></div>
+        <div id="peakStats" class="mt-5 grid grid-cols-3 gap-3"></div>
+      </div>
+      <div class="card p-6 sm:p-7">
+        <div class="flex items-center justify-between">
+          <h2 class="display text-3xl">Renew now</h2>
+          <a id="renewCount" href="/members?filter=renew" class="rounded-full border border-line px-3.5 py-1.5 text-sm font-semibold text-mute hover:text-paper"></a>
+        </div>
+        <div id="alerts" class="mt-3"></div>
+      </div>
+    </section>
+
+    <section class="card p-6 sm:p-7">
+      <div class="flex items-center justify-between">
+        <h2 class="display text-3xl">Latest check-ins</h2>
+        <a href="/checkin" id="todayCountLink" class="rounded-full border border-line px-3.5 py-1.5 text-sm font-semibold text-mute hover:text-paper"></a>
+      </div>
+      <div id="todayList" class="mt-3"></div>
+    </section>
+  </main>
+
+<script>
+(async function () {
+  const { api, escapeHtml, peso, formatDate, formatTime, avatar, batteryCell, longDate, plates, icon } = Gym;
+  Gym.renderNav('dashboard');
+  if (!(await Gym.requireLogin())) return;
+  Gym.renderNav('dashboard');
+  const heroPlates = document.getElementById('heroPlates');
+  if (window.innerWidth >= 640) heroPlates.innerHTML = plates(330, 300);
+  else { heroPlates.className = 'absolute right-0 top-10 h-[150px] w-[170px]'; heroPlates.innerHTML = plates(170, 150, 0.5); }
+
+  let chart;
+  const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
+
+  async function loadSummary() {
+    const { data: s } = await api('/api/stats/summary');
+    document.getElementById('todayLabel').textContent = longDate(s.today);
+    document.getElementById('heroCount').textContent = s.checkinsToday;
+    document.getElementById('heroNote').textContent = s.checkinsToday
+      ? `${s.checkinsToday} ${s.checkinsToday === 1 ? 'member has' : 'members have'} checked in today.`
+      : 'No check-ins yet today. The desk is ready.';
+    document.getElementById('activeCount').textContent = s.active + s.expiring;
+    document.getElementById('totalCount').textContent = ` / ${s.totalMembers}`;
+    document.getElementById('activeNote').textContent = `${s.expiring} expiring soon · ${s.expired} expired`;
+    const total = Math.max(1, s.totalMembers);
+    document.getElementById('statusBar').innerHTML = [[s.active, '#D4FF3A'], [s.expiring, '#FF5C5C'], [s.expired + s.none, '#3A3E46']]
+      .filter(([n]) => n > 0).map(([n, c]) => `<i class="rounded-full" style="flex:${n / total};background:${c}"></i>`).join('');
+    const third = document.getElementById('thirdCard');
+    if (s.revenueThisMonth !== undefined) {
+      third.innerHTML = `<p class="label">Revenue · this month</p><p class="display mt-auto pt-6 text-6xl leading-none sm:text-7xl">${peso(s.revenueThisMonth)}</p>
+        <p class="mt-2 text-mute">Since the 1st of the month</p>
+        <a href="/payments" class="btn-ghost mt-4 self-start px-4 py-2 text-sm">View payments ${icon('arrow', 16)}</a>`;
+    } else {
+      third.innerHTML = `<p class="label">Needs renewal</p><p class="display mt-auto pt-6 text-7xl leading-none text-amber">${s.expiring + s.expired}</p>
+        <p class="mt-2 text-mute">${s.none} registered without a plan</p>
+        <a href="/members?filter=renew" class="btn-ghost mt-4 self-start px-4 py-2 text-sm">Open list ${icon('arrow', 16)}</a>`;
+    }
+  }
+
+  async function loadAlerts() {
+    const { data } = await api('/api/stats/alerts');
+    const list = [...data.expiring, ...data.expired];
+    document.getElementById('renewCount').textContent = `${list.length} member${list.length === 1 ? '' : 's'}`;
+    document.getElementById('alerts').innerHTML = list.length
+      ? list.slice(0, 7).map((m) => `<a href="/members?renew=${m.id}" class="row-line flex items-center gap-3 py-3 hover:bg-raised/40">
+          ${avatar(m.full_name, m.id, 34)}
+          <div class="min-w-0 flex-1"><p class="truncate font-semibold">${escapeHtml(m.full_name)}</p><p class="font-mono text-xs text-mute">${escapeHtml(m.member_code)}</p></div>
+          ${batteryCell(m, { stack: true })}</a>`).join('')
+        + (list.length > 7 ? `<a href="/members?filter=renew" class="row-line block pt-3 text-sm font-semibold text-lime">See all ${list.length}</a>` : '')
+      : '<p class="row-line pt-4 text-mute">Everyone is paid up. Nice.</p>';
+  }
+
+  async function loadPeak() {
+    const days = document.getElementById('daysSelect').value;
+    const { data } = await api(`/api/stats/peak-hours?days=${days}`);
+    const used = data.totals.map((n, h) => (n > 0 || data.today[h] > 0 ? h : null)).filter((h) => h !== null);
+    const first = used.length ? Math.max(0, Math.min(...used) - 1) : 5;
+    const last = used.length ? Math.min(23, Math.max(...used) + 1) : 22;
+    const hours = []; for (let h = first; h <= last; h += 1) hours.push(h);
+    const avg = hours.map((h) => data.averages[h]);
+    const colors = hours.map((h) => (h === data.peakHour ? '#D4FF3A' : (data.averages[h] >= 0.5 ? '#5B616C' : '#3A3E46')));
+    const cfg = {
+      data: {
+        labels: hours.map((h) => hourLabel(h).replace(' AM', 'a').replace(' PM', 'p')),
+        datasets: [
+          { type: 'bar', label: `Average (last ${data.days} days)`, data: avg, backgroundColor: colors, borderRadius: 8, borderSkipped: false, barPercentage: 0.7, order: 2 },
+          { type: 'scatter', label: 'Today', data: hours.map((h, i) => (data.today[h] ? { x: i, y: data.today[h] } : null)).filter(Boolean), backgroundColor: '#F3F3EE', pointRadius: 5, order: 1 },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { backgroundColor: '#26282E', titleColor: '#F3F3EE', bodyColor: '#F3F3EE', padding: 10 } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#26282E' }, border: { display: false }, ticks: { color: '#8B8F99', precision: 0 } },
+          x: { type: 'category', grid: { display: false }, border: { display: false }, ticks: { color: '#8B8F99', font: { family: 'Inter' } } },
+        },
+      },
+    };
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById('peakChart'), cfg);
+
+    // busiest, quietest open hour and total in period
+    const open = hours.filter((h) => data.totals[h] > 0);
+    const quiet = open.length ? open.reduce((a, b) => (data.totals[b] < data.totals[a] ? b : a)) : null;
+    const total = data.totals.reduce((a, b) => a + b, 0);
+    const stat = (big, small) => `<div class="rounded-2xl bg-ink px-4 py-3.5"><p class="display text-2xl sm:text-[28px]">${big}</p><p class="text-xs text-mute">${small}</p></div>`;
+    document.getElementById('peakStats').innerHTML = stat(data.peakLabel ? data.peakLabel.replace(/ (AM|PM) -/, ' -').replace(' - ', '–') : '—', 'Busiest hour')
+      + stat(quiet === null ? '—' : hourLabel(quiet), 'Quietest open hour')
+      + stat(total, `Check-ins, ${data.days} days`);
+  }
+
+  async function loadToday() {
+    const { data } = await api('/api/checkins');
+    document.getElementById('todayCountLink').textContent = `${data.count} today`;
+    const el = document.getElementById('todayList');
+    if (!data.checkins.length) { el.innerHTML = '<p class="row-line pt-4 text-mute">No check-ins yet today.</p>'; return; }
+    el.innerHTML = data.checkins.slice(0, 8).map((c) => `<div class="row-line flex items-center gap-3 py-3">
+      ${avatar(c.full_name, c.member_id, 36)}
+      <div class="min-w-0 flex-1"><p class="truncate font-semibold">${escapeHtml(c.full_name)}</p><p class="font-mono text-xs text-mute">${escapeHtml(c.member_code)}</p></div>
+      <span class="font-mono text-sm">${formatTime(c.checked_in_at)}</span>
+      <span class="tag ${c.method === 'qr' ? 'bg-lime/15 text-lime' : 'border border-line text-paper'}">${escapeHtml(c.method)}</span></div>`).join('');
+  }
+
+  document.getElementById('daysSelect').addEventListener('change', loadPeak);
+  try {
+    await Promise.all([loadSummary(), loadAlerts(), loadPeak(), loadToday()]);
+  } catch (err) {
+    if (err.status !== 401) Gym.toast(err.message, 'error');
+  }
+}());
+</script>
+</body>
+</html>

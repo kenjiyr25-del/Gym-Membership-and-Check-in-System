@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#141518" />
+  <title>Member portal · IronPulse Gym</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script src="/js/app.js"></script>
+  <style>@media print { .no-print { display: none !important } body { background: #fff } }</style>
+</head>
+<body class="min-h-screen pb-12">
+  <header class="no-print mx-auto flex max-w-6xl items-center gap-3 px-4 pt-5 sm:px-8 sm:pt-7">
+    <a href="/member" class="display flex items-center gap-2.5 text-2xl sm:text-[30px]">
+      <span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>IronPulse
+    </a>
+    <span class="rounded-full border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-mute">Member</span>
+    <button id="logoutBtn" class="btn-ghost ml-auto hidden h-10 w-10" title="Log out"></button>
+  </header>
+  <main id="app" class="mx-auto max-w-6xl px-4 pt-6 sm:px-8"></main>
+
+<script>
+(function () {
+  const {
+    escapeHtml, formatDate, formatDateTime, longDate, peso, planName, battery, batteryColor, icon, plates, toast,
+  } = Gym;
+  const app = document.getElementById('app');
+  const logoutBtn = document.getElementById('logoutBtn');
+  document.getElementById('logoMark').innerHTML = icon('check', 20, 3);
+  logoutBtn.innerHTML = icon('logout', 18);
+
+  const KEY = 'gym_member_token';
+  const token = {
+    get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+    set(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* ignore */ } },
+    clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },
+  };
+
+  async function call(path, method = 'GET', body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token.get()) headers['x-member-token'] = token.get();
+    const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  // ---------- login ----------
+  function showLogin(message) {
+    logoutBtn.classList.add('hidden');
+    const params = new URLSearchParams(location.search);
+    app.innerHTML = `
+      <div class="mx-auto max-w-md">
+        <div class="relative h-48 overflow-hidden rounded-t-[30px] bg-lime p-7 text-ink">
+          <div class="hidden sm:block">${plates(300, 192, 0.55)}</div>
+          <p class="relative text-[11px] font-extrabold tracking-[0.12em]">IRONPULSE GYM</p>
+          <h1 class="display relative mt-2 text-6xl leading-[0.9]">Member<br>login</h1>
+        </div>
+        <form id="loginForm" class="rounded-b-[30px] bg-panel p-6 sm:p-7">
+          <label class="label" for="code">Member ID</label>
+          <input id="code" name="code" required autocomplete="username" placeholder="GYM-0001"
+            class="field mt-2 font-mono uppercase" value="${escapeHtml(params.get('code') || '')}" />
+          <label class="label mt-4 block" for="pin">PIN</label>
+          <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required maxlength="6"
+            class="field mt-2 text-center font-mono text-2xl tracking-[0.5em]" placeholder="••••" />
+          <p class="error mt-3 ${message ? '' : 'hidden'} rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">${escapeHtml(message || '')}</p>
+          <button class="btn-lime mt-5 w-full py-3.5">See my pass ${icon('arrow', 18, 2.5)}</button>
+          <p class="mt-5 text-center text-sm text-mute">Forgot your PIN? Ask the front desk to reset it.</p>
+        </form>
+        <p class="mt-5 text-center text-sm text-mute">Gym staff? <a href="/" class="font-semibold text-lime">Staff login</a></p>
+      </div>`;
+    const form = document.getElementById('loginForm');
+    (form.code.value ? form.pin : form.code).focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('button');
+      btn.disabled = true;
+      const res = await call('/api/member/login', 'POST', { code: form.code.value.trim(), pin: form.pin.value.trim() });
+      btn.disabled = false;
+      if (!res.ok) {
+        const err = form.querySelector('.error');
+        err.textContent = res.data.error || 'Login failed';
+        err.classList.remove('hidden');
+        form.pin.value = '';
+        form.pin.focus();
+        return;
+      }
+      token.set(res.data.token);
+      history.replaceState(null, '', '/member');
+      load();
+    });
+  }
+
+  // ---------- portal ----------
+  function daysBig(m) {
+    if (m.status === 'none') return 'No plan';
+    if (m.status === 'expired') return '0 days left';
+    if (m.days_left === 0) return 'Last day';
+    return `${m.days_left} day${m.days_left === 1 ? '' : 's'} left`;
+  }
+
+  function batteryMessage(m) {
+    const msgs = {
+      full: ['Fully charged', 'Your membership is good to go. See you on the floor.'],
+      low: ['Running low', 'Less than 40% of your plan is left. Renew at the front desk any time; no paid days are lost.'],
+      critical: ['Almost empty', 'Your plan ends in 3 days or less. Renew at the front desk to keep training.'],
+      empty: [m.status === 'none' ? 'No plan yet' : 'Expired', 'Entry is blocked until you renew at the front desk.'],
+    };
+    return msgs[m.battery_level] || msgs.empty;
+  }
+
+  // Last 28 days as squares: lime when the member checked in that day
+  function visitStrip(checkins, today) {
+    const days = new Set(checkins.map((c) => c.local_date));
+    const [y, mo, d] = today.split('-').map(Number);
+    let cells = '';
+    for (let i = 27; i >= 0; i -= 1) {
+      const dt = new Date(Date.UTC(y, mo - 1, d - i));
+      const key = dt.toISOString().slice(0, 10);
+      const hit = days.has(key);
+      cells += `<span title="${key}${hit ? ' · checked in' : ''}" class="aspect-square rounded-md ${hit ? 'bg-lime' : 'bg-raised'} ${i === 0 ? 'ring-2 ring-paper/60' : ''}"></span>`;
+    }
+    return `<div class="grid gap-1.5" style="grid-template-columns:repeat(14,minmax(0,1fr))">${cells}</div>`;
+  }
+
+  function render(d) {
+    const m = d.member;
+    const expired = m.status === 'expired' || m.status === 'none';
+    const firstName = m.full_name.split(' ')[0];
+    const [title, note] = batteryMessage(m);
+    const color = batteryColor(m.battery_level);
+    const statusText = { active: 'Active', expiring: 'Expiring', expired: 'Expired', none: 'No plan' }[m.status];
+    logoutBtn.classList.remove('hidden');
+
+    app.innerHTML = `
+      <p class="font-mono text-sm text-mute">${escapeHtml(longDate(d.today))}</p>
+      <h1 class="display mt-1 text-5xl sm:text-6xl">Hi, ${escapeHtml(firstName)}</h1>
+
+      <div class="mt-5 grid gap-5 lg:grid-cols-[380px_1fr]">
+        <section>
+          <div id="pass" class="rounded-[30px] p-6 ${expired ? 'border border-danger/40 bg-panel text-paper' : 'bg-lime text-ink'}">
+            <div class="flex items-center justify-between"><span class="display text-2xl">IronPulse</span>
+              <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span></div>
+            <div class="mx-auto my-5 h-52 w-52 rounded-3xl bg-white p-4"><img src="${d.qr}" alt="Your check-in QR code" class="h-full w-full" /></div>
+            <p class="display text-4xl leading-none">${escapeHtml(m.full_name)}</p>
+            <p class="mt-1 font-mono text-sm ${expired ? 'text-mute' : 'text-lime-deep'}">${escapeHtml(m.member_code)} · ${planName(m.current_plan).toUpperCase()}</p>
+          </div>
+          <p class="no-print mt-3 text-center text-xs text-mute">Show this QR code at the front desk to check in.</p>
+          <div class="no-print mt-4 grid grid-cols-2 gap-2">
+            <button id="printBtn" class="btn-ghost py-3.5">Print pass</button>
+            <button id="pinBtn" class="btn-ghost py-3.5">Change PIN</button>
+          </div>
+        </section>
+
+        <section class="no-print space-y-5">
+          <div class="card p-6 sm:p-7">
+            <p class="label">Membership battery</p>
+            <div class="mt-4 flex flex-wrap items-center gap-5">
+              ${battery(m.battery_percent, m.battery_level, { width: 170, height: 66, label: true })}
+              <div>
+                <p class="display text-4xl leading-none sm:text-5xl" style="color:${color}">${daysBig(m)}</p>
+                <p class="mt-1 text-sm text-mute">${m.status === 'none' ? 'No paid plan yet' : `${planName(m.current_plan)} plan · ${formatDate(m.current_start)} → ${formatDate(m.expiry_date)}`}</p>
+              </div>
+            </div>
+            <div class="mt-5 flex items-start gap-3 rounded-2xl p-4 ${m.battery_level === 'full' ? 'bg-lime/10' : m.battery_level === 'low' ? 'bg-amber-soft' : 'bg-danger-soft'}">
+              <span style="color:${color}">${icon(m.battery_level === 'full' ? 'check' : 'alert', 20, 2.4)}</span>
+              <div><p class="font-bold" style="color:${color}">${title}</p><p class="mt-0.5 text-sm text-paper/80">${note}</p></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="card p-5"><p class="label">This month</p><p class="display mt-2 text-4xl">${d.visits.this_month}</p><p class="text-xs text-mute">visits</p></div>
+            <div class="card p-5"><p class="label">All time</p><p class="display mt-2 text-4xl">${d.visits.total}</p><p class="text-xs text-mute">visits</p></div>
+            <div class="card p-5"><p class="label">Last visit</p><p class="display mt-2 text-2xl leading-tight sm:text-3xl">${m.last_checkin ? escapeHtml(formatDateTime(m.last_checkin).split(',')[0]) : '—'}</p><p class="text-xs text-mute">${m.last_checkin ? escapeHtml(formatDateTime(m.last_checkin).split(', ').slice(1).join(', ')) : 'no visits yet'}</p></div>
+          </div>
+
+          <div class="card p-6 sm:p-7">
+            <div class="flex items-center justify-between"><p class="label">Last 4 weeks</p><p class="text-xs text-mute"><span class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-lime"></span>checked in</p></div>
+            <div class="mt-4">${visitStrip(d.checkins, d.today)}</div>
+          </div>
+
+          <div class="card p-6 sm:p-7">
+            <h2 class="display text-3xl">Check-in history</h2>
+            <div class="mt-3 max-h-80 overflow-y-auto">${d.checkins.map((c) => `
+              <div class="row-line flex items-center justify-between py-3">
+                <span class="font-semibold">${escapeHtml(formatDateTime(c.checked_in_at))}</span>
+                <span class="tag ${c.method === 'qr' ? 'bg-lime/15 text-lime' : 'border border-line text-mute'}">${escapeHtml(c.method)}</span>
+              </div>`).join('') || '<p class="py-3 text-mute">No check-ins yet.</p>'}</div>
+          </div>
+
+          <div class="card p-6 sm:p-7">
+            <h2 class="display text-3xl">Payments</h2>
+            <div class="mt-3">${d.payments.map((p) => `
+              <div class="row-line flex items-center justify-between gap-4 py-3">
+                <div><p class="font-semibold">${planName(p.plan)} plan</p>
+                  <p class="text-sm text-mute">${formatDate(p.start_date)} → ${formatDate(p.expiry_date)}</p></div>
+                <div class="text-right"><p class="display text-2xl">${peso(p.amount)}</p>
+                  <p class="text-xs uppercase tracking-wide text-mute">${escapeHtml(p.method)} · paid ${formatDate(p.paid_at.slice(0, 10))}</p></div>
+              </div>`).join('') || '<p class="py-3 text-mute">No payments yet.</p>'}</div>
+          </div>
+        </section>
+      </div>`;
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+    document.getElementById('pinBtn').addEventListener('click', openChangePin);
+  }
+
+  function openChangePin() {
+    const wrap = document.createElement('div');
+    wrap.className = 'fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm';
+    wrap.innerHTML = `
+      <form class="w-full max-w-sm rounded-[30px] bg-panel p-6">
+        <div class="flex items-center justify-between"><h2 class="display text-3xl">Change PIN</h2>
+          <button type="button" data-close class="btn-ghost h-10 w-10">${icon('x', 18)}</button></div>
+        <label class="label mt-4 block">Current PIN</label>
+        <input name="current_pin" type="password" inputmode="numeric" maxlength="6" required class="field mt-2 font-mono tracking-[0.4em]" />
+        <label class="label mt-3 block">New PIN (4 to 6 digits)</label>
+        <input name="new_pin" type="password" inputmode="numeric" maxlength="6" required class="field mt-2 font-mono tracking-[0.4em]" />
+        <label class="label mt-3 block">Type the new PIN again</label>
+        <input name="confirm" type="password" inputmode="numeric" maxlength="6" required class="field mt-2 font-mono tracking-[0.4em]" />
+        <p class="error mt-3 hidden rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger"></p>
+        <button class="btn-lime mt-5 w-full py-3.5">Save new PIN</button>
+      </form>`;
+    document.body.appendChild(wrap);
+    const form = wrap.querySelector('form');
+    const close = () => wrap.remove();
+    wrap.querySelector('[data-close]').addEventListener('click', close);
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    form.current_pin.focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = form.querySelector('.error');
+      const fail = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
+      if (form.new_pin.value !== form.confirm.value) return fail('The new PINs do not match');
+      const res = await call('/api/member/pin', 'PUT', { current_pin: form.current_pin.value, new_pin: form.new_pin.value });
+      if (!res.ok) return fail(res.data.error || 'Could not change PIN');
+      token.set(res.data.token);
+      close();
+      toast('PIN changed. Other devices were logged out.', 'success');
+      return null;
+    });
+  }
+
+  async function load() {
+    if (!token.get()) return showLogin();
+    app.innerHTML = '<p class="py-20 text-center text-mute">Loading your pass…</p>';
+    const res = await call('/api/member/me');
+    if (res.status === 401) { token.clear(); return showLogin(token.get() ? '' : 'Please log in again.'); }
+    if (!res.ok) { app.innerHTML = `<p class="py-20 text-center text-danger">${escapeHtml(res.data.error || 'Something went wrong')}</p>`; return null; }
+    render(res.data);
+    return null;
+  }
+
+  logoutBtn.addEventListener('click', async () => {
+    await call('/api/member/logout', 'POST');
+    token.clear();
+    showLogin();
+  });
+
+  load();
+}());
+</script>
+</body>
+</html>

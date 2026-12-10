@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#141518" />
+  <title>Members · IronPulse Gym</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script src="/js/app.js"></script>
+</head>
+<body class="min-h-screen pb-28 md:pb-12">
+  <div id="nav"></div>
+  <main class="mx-auto max-w-7xl px-4 pt-6 sm:px-8">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <h1 class="display text-5xl sm:text-6xl">Members</h1>
+      <button id="newBtn" class="btn-lime px-5 py-3"></button>
+    </div>
+
+    <div class="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center">
+      <label class="flex flex-1 items-center gap-3 rounded-full bg-panel px-5 py-3 text-mute focus-within:ring-2 focus-within:ring-lime/40">
+        <span id="searchIcon"></span>
+        <input id="search" type="search" placeholder="Search name, ID or phone" class="w-full bg-transparent text-paper placeholder-mute focus:outline-none" />
+      </label>
+      <div id="chips" class="flex gap-2 overflow-x-auto pb-1 lg:pb-0"></div>
+    </div>
+
+    <div class="card mt-5 overflow-hidden">
+      <div class="hidden grid-cols-[2.2fr_1fr_1.6fr_1.2fr_auto] gap-4 border-b border-line px-6 py-3 text-xs font-bold uppercase tracking-wider text-mute md:grid">
+        <span>Member</span><span>Plan</span><span>Time left</span><span>Last visit</span><span class="w-[150px] text-right">Actions</span>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <p id="count" class="mt-3 text-xs text-mute"></p>
+  </main>
+
+  <div id="modal" class="fixed inset-0 z-30 hidden items-end justify-center overflow-y-auto bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div class="w-full max-w-lg rounded-t-[30px] bg-panel p-6 sm:rounded-[30px]">
+      <div class="flex items-start justify-between gap-4">
+        <h2 id="modalTitle" class="display text-3xl"></h2>
+        <button id="modalClose" class="btn-ghost h-10 w-10 flex-none" aria-label="Close"></button>
+      </div>
+      <div id="modalBody" class="mt-4"></div>
+    </div>
+  </div>
+
+<script>
+(async function () {
+  const {
+    api, escapeHtml, peso, formatDate, formatDateTime, planName, toast, Auth, icon, avatar, battery, batteryCell, batteryColor, statusBadge,
+  } = Gym;
+  Gym.renderNav('members');
+  if (!(await Gym.requireLogin())) return;
+  Gym.renderNav('members');
+  document.getElementById('newBtn').innerHTML = `${icon('plus', 18, 2.5)} Register member`;
+  document.getElementById('searchIcon').innerHTML = icon('search', 18);
+  document.getElementById('modalClose').innerHTML = icon('x', 18);
+
+  const params = new URLSearchParams(location.search);
+  const searchEl = document.getElementById('search');
+  const FILTERS = [
+    ['all', 'All'], ['low', 'Low battery'], ['renew', 'Needs renewal'], ['active', 'Active'], ['expired', 'Expired'], ['none', 'No plan'],
+  ];
+  let filter = params.get('filter') || params.get('status') || 'all';
+  if (filter === 'expiring') filter = 'low';
+  let allMembers = [];
+
+  const { data: { plans } } = await api('/api/plans');
+  const planOptions = plans.map((p) => `<option value="${p.code}" data-price="${p.price}">${p.name} – ${peso(p.price)}</option>`).join('');
+  const methodOptions = ['cash', 'gcash', 'card', 'bank'].map((m) => `<option value="${m}">${m === 'gcash' ? 'GCash' : m[0].toUpperCase() + m.slice(1)}</option>`).join('');
+
+  const modal = document.getElementById('modal');
+  function openModal(title, html) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = html;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+  function closeModal() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+  const lbl = 'block text-xs font-bold uppercase tracking-wider text-mute';
+  function paymentFields(required) {
+    return `<div class="grid gap-3 sm:grid-cols-3">
+      <label class="${lbl} sm:col-span-3">Plan<select name="plan" class="field mt-1.5 normal-case tracking-normal">${required ? '' : '<option value="">No payment yet</option>'}${planOptions}</select></label>
+      <label class="${lbl} sm:col-span-2">Amount paid (₱)<input name="amount" type="number" min="0" step="0.01" class="field mt-1.5" /></label>
+      <label class="${lbl}">Method<select name="method" class="field mt-1.5 normal-case tracking-normal">${methodOptions}</select></label></div>`;
+  }
+  function wirePrice(form) {
+    const sync = () => {
+      const opt = form.plan.selectedOptions[0];
+      form.amount.value = opt && opt.dataset.price ? opt.dataset.price : '';
+      form.amount.disabled = !form.plan.value;
+      form.method.disabled = !form.plan.value;
+    };
+    form.plan.addEventListener('change', sync);
+    sync();
+  }
+  function formBody(form) {
+    const body = {};
+    new FormData(form).forEach((v, k) => { if (String(v).trim() !== '') body[k] = String(v).trim(); });
+    return body;
+  }
+  async function submitForm(form, path, method, success) {
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const { data } = await api(path, { method, body: formBody(form) });
+      closeModal();
+      success(data);
+      load();
+    } catch (err) {
+      const box = form.querySelector('.error');
+      box.textContent = err.message;
+      box.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  const memberFieldsHtml = (m = {}) => `
+    <label class="${lbl}">Full name<input name="full_name" required maxlength="100" value="${escapeHtml(m.full_name)}" class="field mt-1.5" /></label>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class="${lbl}">Phone<input name="phone" maxlength="20" placeholder="09171234567" value="${escapeHtml(m.phone)}" class="field mt-1.5" /></label>
+      <label class="${lbl}">Email<input name="email" type="email" maxlength="100" value="${escapeHtml(m.email)}" class="field mt-1.5" /></label>
+    </div>`;
+  const submitRow = (label) => `<p class="error hidden rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger"></p>
+    <button type="submit" class="btn-lime w-full py-3.5">${label} ${icon('arrow', 18, 2.5)}</button>`;
+
+  function bigBattery(m) {
+    const big = m.status === 'expired' || m.status === 'none' ? '0 days' : (m.days_left === 0 ? 'Last day' : `${m.days_left} days`);
+    const small = m.status === 'none' ? 'no paid plan yet' : m.status === 'expired' ? `expired ${formatDate(m.expiry_date)}` : `left · ends ${formatDate(m.expiry_date)}`;
+    return `<div class="flex items-center gap-4 rounded-2xl bg-ink p-4">${battery(m.battery_percent, m.battery_level, { width: 116, height: 44, label: true })}
+      <div><p class="display text-3xl leading-none" style="color:${batteryColor(m.battery_level)}">${big}</p><p class="mt-1 text-sm text-mute">${small}</p></div></div>`;
+  }
+
+  function openRegister() {
+    openModal('Register member', `<form class="space-y-3">${memberFieldsHtml()}
+      <label class="${lbl}">Member portal PIN<input name="member_pin" inputmode="numeric" maxlength="6" pattern="[0-9]{4,6}" placeholder="Leave blank to make a random 6-digit PIN" class="field mt-1.5 font-mono" /></label>
+      <p class="pt-2 text-sm font-bold">First payment</p>${paymentFields(false)}${submitRow('Register')}</form>`);
+    const form = modal.querySelector('form');
+    form.plan.value = 'monthly';
+    wirePrice(form);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitForm(form, '/api/members', 'POST', (d) => {
+        toast(`${d.member.full_name} registered as ${d.member.member_code}`, 'success');
+        showPass(d.member, d.qr, d.member_pin);
+      });
+    });
+  }
+
+  // Shown once after registering or resetting, so the desk can tell the member
+  const pinBox = (code, pin) => `<div class="mt-4 rounded-2xl border border-lime/40 bg-ink p-4">
+      <p class="label">Member portal login</p>
+      <div class="mt-2 flex items-end justify-between gap-3">
+        <div><p class="text-xs text-mute">Member ID</p><p class="font-mono text-lg font-bold">${escapeHtml(code)}</p></div>
+        <div class="text-right"><p class="text-xs text-mute">PIN</p><p class="display text-3xl tracking-[0.2em] text-lime">${escapeHtml(pin)}</p></div>
+      </div>
+      <p class="mt-2 text-xs text-mute">Give this to the member now. It is not shown again. They log in at <b class="text-paper">${escapeHtml(location.host)}/member</b>.</p>
+    </div>`;
+
+  function showPass(m, qr, pin) {
+    openModal('Member registered', `
+      <div class="rounded-[26px] bg-lime p-5 text-ink">
+        <div class="flex items-center justify-between"><span class="display text-xl">IronPulse</span>${statusBadge(m.status).replace('bg-lime/15 text-lime', 'bg-ink text-lime')}</div>
+        <img src="${qr}" alt="QR code" class="mx-auto my-4 h-44 w-44 rounded-2xl bg-white p-3" />
+        <p class="display text-3xl leading-none">${escapeHtml(m.full_name)}</p>
+        <p class="font-mono text-sm text-lime-deep">${escapeHtml(m.member_code)} · ${planName(m.current_plan).toUpperCase()}</p>
+      </div>
+      ${pinBox(m.member_code, pin)}
+      <a href="/card?code=${encodeURIComponent(m.member_code)}" target="_blank" class="btn-ghost mt-4 w-full py-3.5">Open printable member pass ${icon('arrow', 18)}</a>`);
+  }
+
+  async function openRenew(id) {
+    const { data } = await api(`/api/members/${id}`);
+    const m = data.member;
+    openModal(`Renew · ${m.full_name}`, `<form class="space-y-3">${bigBattery(m)}
+      <p class="text-xs text-mute">Still active? The new plan starts the day after the current one ends, so no paid days are lost.</p>
+      ${paymentFields(true)}${submitRow('Record payment')}</form>`);
+    const form = modal.querySelector('form');
+    form.plan.value = m.current_plan || 'monthly';
+    wirePrice(form);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitForm(form, `/api/members/${id}/payments`, 'POST', (d) => {
+        toast(`Paid. ${d.member.full_name} is charged to ${d.member.battery_percent}% until ${formatDate(d.member.expiry_date)}`, 'success');
+      });
+    });
+  }
+
+  async function openEdit(id) {
+    const { data } = await api(`/api/members/${id}`);
+    openModal(`Edit · ${data.member.member_code}`, `<form class="space-y-3">${memberFieldsHtml(data.member)}${submitRow('Save changes')}</form>`);
+    const form = modal.querySelector('form');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitForm(form, `/api/members/${id}`, 'PUT', () => toast('Saved', 'success'));
+    });
+  }
+
+  async function openDetails(id) {
+    const { data } = await api(`/api/members/${id}`);
+    const m = data.member;
+    openModal(m.full_name, `
+      <div class="flex gap-4">
+        <img src="${data.qr}" alt="QR" class="h-28 w-28 flex-none rounded-2xl bg-white p-2" />
+        <div class="space-y-1 text-sm">
+          <p class="flex items-center gap-2"><b class="font-mono">${escapeHtml(m.member_code)}</b>${statusBadge(m.status)}</p>
+          <p class="text-mute">${planName(m.current_plan)} plan</p>
+          <p class="text-mute">${escapeHtml(m.phone || 'No phone')}</p>
+          <p class="text-mute">${escapeHtml(m.email || 'No email')}</p>
+          <a class="font-semibold text-lime" target="_blank" href="/card?code=${encodeURIComponent(m.member_code)}">Member pass ↗</a>
+          <p class="text-mute">Portal PIN: ${m.has_pin ? '<span class="text-paper">set</span>' : '<span class="text-danger">not set</span>'}</p>
+        </div>
+      </div>
+      <div class="mt-4">${bigBattery(m)}</div>
+      <h3 class="label mt-5">Payments</h3>
+      <div class="mt-1 text-sm">${data.payments.map((p) => `<div class="row-line flex justify-between py-2">
+        <span>${planName(p.plan)} · ${formatDate(p.start_date)} → ${formatDate(p.expiry_date)}</span>
+        <span class="text-mute">${peso(p.amount)} ${escapeHtml(p.method)}</span></div>`).join('') || '<p class="py-2 text-mute">None</p>'}</div>
+      <h3 class="label mt-4">Recent check-ins</h3>
+      <div class="mt-1 max-h-40 overflow-y-auto text-sm">${data.checkins.map((c) => `<div class="row-line flex justify-between py-2"><span>${formatDateTime(c.checked_in_at)}</span><span class="tag ${c.method === 'qr' ? 'bg-lime/15 text-lime' : 'border border-line'}">${escapeHtml(c.method)}</span></div>`).join('') || '<p class="py-2 text-mute">None</p>'}</div>
+      <div class="mt-5 flex gap-2"><button data-go="renew" class="btn-lime flex-1 py-3">Renew</button><button data-go="edit" class="btn-ghost flex-1 py-3">Edit</button></div>
+      <div id="pinArea"><button data-go="pin" class="btn-ghost mt-2 w-full py-3">${m.has_pin ? 'Reset member PIN' : 'Set member PIN'}</button></div>
+      ${Auth.role === 'owner' ? '<button id="deleteBtn" class="mt-4 text-sm font-semibold text-danger hover:underline">Delete member and history</button>' : ''}`);
+    modal.querySelector('[data-go=renew]').addEventListener('click', () => openRenew(id));
+    modal.querySelector('[data-go=edit]').addEventListener('click', () => openEdit(id));
+    modal.querySelector('[data-go=pin]').addEventListener('click', () => {
+      const area = document.getElementById('pinArea');
+      area.innerHTML = `<form class="mt-3 rounded-2xl bg-ink p-4">
+        <p class="text-sm">New PIN for ${escapeHtml(m.full_name)}. This logs them out on every device.</p>
+        <div class="mt-3 flex gap-2"><input name="member_pin" inputmode="numeric" maxlength="6" pattern="[0-9]{4,6}" placeholder="Blank = random" class="field min-w-0 flex-1 font-mono" />
+        <button type="submit" class="btn-lime px-5">Save</button></div>
+        <p class="error mt-2 hidden rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger"></p></form>`;
+      const f = area.querySelector('form');
+      f.member_pin.focus();
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const { data: r } = await api(`/api/members/${id}/pin`, { method: 'POST', body: { member_pin: f.member_pin.value.trim() } });
+          area.innerHTML = pinBox(r.member_code, r.member_pin);
+          load();
+        } catch (err) {
+          const box = f.querySelector('.error');
+          box.textContent = err.message;
+          box.classList.remove('hidden');
+        }
+      });
+    });
+    const del = document.getElementById('deleteBtn');
+    if (del) {
+      del.addEventListener('click', () => {
+        del.outerHTML = `<div class="mt-4 rounded-2xl bg-danger-soft p-3 text-sm">Delete ${escapeHtml(m.full_name)} and all payments and check-ins?
+          <button id="confirmDel" class="btn ml-2 bg-danger px-3 py-1.5 text-ink">Yes, delete</button></div>`;
+        document.getElementById('confirmDel').addEventListener('click', async () => {
+          await api(`/api/members/${id}`, { method: 'DELETE' });
+          closeModal();
+          toast('Member deleted', 'success');
+          load();
+        });
+      });
+    }
+  }
+
+  const matches = {
+    all: () => true,
+    low: (m) => m.battery_level === 'low' || m.battery_level === 'critical',
+    renew: (m) => m.status === 'expired' || m.status === 'expiring',
+    active: (m) => m.status === 'active' || m.status === 'expiring',
+    expired: (m) => m.status === 'expired',
+    none: (m) => m.status === 'none',
+  };
+
+  function renderChips() {
+    document.getElementById('chips').innerHTML = FILTERS.map(([key, label]) => {
+      const n = allMembers.filter(matches[key]).length;
+      return `<button data-filter="${key}" class="flex-none rounded-full px-4 py-2.5 text-sm font-bold ${key === filter ? 'bg-paper text-ink' : 'bg-panel text-mute hover:text-paper'}">${label} <span class="opacity-60">${n}</span></button>`;
+    }).join('');
+  }
+
+  function render() {
+    renderChips();
+    // lowest battery first so people about to expire are on top
+    const list = allMembers.filter(matches[filter] || matches.all)
+      .sort((a, b) => (filter === 'all' ? a.full_name.localeCompare(b.full_name) : a.battery_percent - b.battery_percent));
+    document.getElementById('count').textContent = `${list.length} member(s)`;
+    document.getElementById('rows').innerHTML = list.map((m) => `
+      <div class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3.5 last:border-0 hover:bg-raised/40 sm:px-6 md:grid-cols-[2.2fr_1fr_1.6fr_1.2fr_auto]">
+        <button data-act="details" data-id="${m.id}" class="flex min-w-0 items-center gap-3 text-left">
+          ${avatar(m.full_name, m.id, 38)}
+          <span class="min-w-0"><span class="block truncate font-semibold hover:text-lime">${escapeHtml(m.full_name)}</span>
+          <span class="block font-mono text-xs text-mute">${escapeHtml(m.member_code)}<span class="md:hidden"> · ${planName(m.current_plan).toUpperCase()}</span></span></span>
+        </button>
+        <span class="hidden text-sm md:block">${planName(m.current_plan)}</span>
+        <div class="justify-self-end md:justify-self-start">${batteryCell(m, { stack: window.innerWidth < 768 })}</div>
+        <span class="hidden text-sm text-mute md:block">${formatDateTime(m.last_checkin)}</span>
+        <div class="col-span-2 flex gap-2 md:col-span-1 md:w-[150px] md:justify-end">
+          <button data-act="renew" data-id="${m.id}" class="btn-lime flex-1 px-4 py-2 text-xs md:flex-none">Renew</button>
+          <button data-act="edit" data-id="${m.id}" class="btn-ghost flex-1 px-4 py-2 text-xs md:flex-none">Edit</button>
+        </div>
+      </div>`).join('') || '<p class="px-6 py-10 text-center text-mute">No members found.</p>';
+  }
+
+  async function load() {
+    const q = new URLSearchParams();
+    if (searchEl.value.trim()) q.set('q', searchEl.value.trim());
+    const { data } = await api(`/api/members?${q}`);
+    allMembers = data.members;
+    render();
+  }
+
+  document.getElementById('rows').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const actions = { renew: openRenew, edit: openEdit, details: openDetails };
+    actions[btn.dataset.act](btn.dataset.id).catch((err) => toast(err.message, 'error'));
+  });
+  document.getElementById('chips').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-filter]');
+    if (!btn) return;
+    filter = btn.dataset.filter;
+    render();
+  });
+  let timer;
+  searchEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+  document.getElementById('newBtn').addEventListener('click', openRegister);
+
+  await load();
+  if (params.get('renew')) openRenew(params.get('renew')).catch((err) => toast(err.message, 'error'));
+}());
+</script>
+</body>
+</html>

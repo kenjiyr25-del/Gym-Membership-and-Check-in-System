@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#141518" />
+  <title>Print member pass · IronPulse Gym</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script src="/js/app.js"></script>
+  <style>@media print { .no-print { display: none } body { background: #fff } }</style>
+</head>
+<body class="min-h-screen">
+  <main class="mx-auto max-w-sm px-4 py-8">
+    <a href="/card" class="display no-print flex items-center gap-2.5 text-2xl"><span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>IronPulse</a>
+    <h1 class="display mt-6 text-6xl leading-[0.92]">Member<br>pass</h1>
+    <form id="lookup" class="no-print mt-5 flex items-center gap-2 rounded-full bg-panel p-1.5 pl-5">
+      <input name="code" placeholder="Member ID, e.g. GYM-0001" class="min-w-0 flex-1 bg-transparent font-mono uppercase text-paper placeholder-mute focus:outline-none" />
+      <button class="btn-lime h-11 px-5 text-sm">View</button>
+    </form>
+    <div id="card" class="mt-5"></div>
+    <p class="no-print mt-5 text-center text-xs text-mute">Staff print view. Members see their own pass at <a href="/member" class="text-lime">/member</a>.</p>
+  </main>
+<script>
+(async function () {
+  const { escapeHtml, formatDate, planName, battery, icon } = Gym;
+  document.getElementById('logoMark').innerHTML = icon('check', 20, 3);
+  const params = new URLSearchParams(location.search);
+  const form = document.getElementById('lookup');
+  const code = params.get('code');
+  form.code.value = code || '';
+  form.addEventListener('submit', (e) => { e.preventDefault(); location.search = `?code=${encodeURIComponent(form.code.value.trim())}`; });
+  // Members see their pass in the member portal; this page is the staff print view.
+  if (!Gym.Auth.pin) { location.replace(`/member${code ? `?code=${encodeURIComponent(code)}` : ''}`); return; }
+  if (!code) return;
+
+  const el = document.getElementById('card');
+  const res = await Gym.api(`/api/card/${encodeURIComponent(code)}`, { allowError: true, noLoginPrompt: true });
+  if (res.status === 404) { el.innerHTML = '<div class="card p-6 text-center"><p class="display text-3xl">Not found</p><p class="mt-1 text-mute">Check the member ID and try again.</p></div>'; return; }
+  if (!res.ok) { Gym.showLogin(); return; }
+  const m = res.data;
+  const statusText = { active: 'Active', expiring: 'Expiring', expired: 'Expired', none: 'No plan' }[m.status];
+  const big = m.status === 'expired' || m.status === 'none' ? '0 days left' : (m.days_left === 0 ? 'Last day' : `${m.days_left} day${m.days_left === 1 ? '' : 's'} left`);
+  const small = m.status === 'none' ? 'No paid plan yet' : m.status === 'expired' ? `Expired ${formatDate(m.expiry_date)} · please renew` : `${planName(m.current_plan)} · ends ${formatDate(m.expiry_date)}`;
+  const expired = m.status === 'expired' || m.status === 'none';
+  el.innerHTML = `
+    <div class="rounded-[30px] p-6 ${expired ? 'border border-danger/40 bg-panel text-paper' : 'bg-lime text-ink'}">
+      <div class="flex items-center justify-between"><span class="display text-2xl">IronPulse</span>
+        <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span></div>
+      <div class="mx-auto my-5 h-52 w-52 rounded-3xl bg-white p-4"><img src="${m.qr}" alt="Member QR code" class="h-full w-full" /></div>
+      <p class="display text-4xl leading-none">${escapeHtml(m.full_name)}</p>
+      <p class="mt-1 font-mono text-sm ${expired ? 'text-mute' : 'text-lime-deep'}">${escapeHtml(m.member_code)}</p>
+      <div class="mt-5 flex items-center gap-4 border-t pt-4 ${expired ? 'border-line' : 'border-lime-dark'}">
+        ${battery(m.battery_percent, m.battery_level, { width: 120, height: 44, label: true, onLime: !expired })}
+        <div><p class="display text-2xl leading-none ${expired ? 'text-danger' : ''}">${big}</p><p class="mt-1 text-sm font-semibold ${expired ? 'text-mute' : ''}">${small}</p></div>
+      </div>
+    </div>
+    <button onclick="window.print()" class="btn-ghost no-print mt-4 w-full py-3.5">Print pass</button>`;
+}());
+</script>
+</body>
+</html>
