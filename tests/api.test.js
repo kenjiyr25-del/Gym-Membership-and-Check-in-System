@@ -382,3 +382,33 @@ describe('member portal', () => {
     await request(app).get('/api/member/me').set('x-member-token', body.token).expect(401);
   });
 });
+
+describe('statistics panel', () => {
+  test('visits are counted per weekday and method', async () => {
+    await register();
+    await request(app).post('/api/checkins').set(STAFF).send({ code: 'GYM-0001', method: 'qr' });
+    const res = await request(app).get('/api/stats/visits?days=7').set(STAFF);
+    expect(res.status).toBe(200);
+    expect(res.body.weekdays[1]).toBe(1); // 2026-11-24 is a Tuesday
+    expect(res.body.methods).toEqual({ qr: 1, manual: 0 });
+    expect(res.body.change).toBeNull();
+    expect(res.body.today).toBe(1);
+  });
+
+  test('sales are owner only, daily for short ranges and monthly for long ones', async () => {
+    await register();
+    expect((await request(app).get('/api/stats/sales').set(STAFF)).status).toBe(403);
+    const week = await request(app).get('/api/stats/sales?days=7').set(OWNER);
+    expect(week.body.series).toHaveLength(7);
+    expect(week.body.total).toBe(1200);
+    expect(week.body.todayAmount).toBe(1200);
+    expect(week.body.byPlan).toEqual({ monthly: 1200 });
+    const quarter = await request(app).get('/api/stats/sales?days=90').set(OWNER);
+    expect(quarter.body.unit).toBe('month');
+    expect(quarter.body.series.reduce((sum, p) => sum + p.amount, 0)).toBe(1200);
+  });
+
+  test('bad day ranges are rejected', async () => {
+    expect((await request(app).get('/api/stats/visits?days=0').set(STAFF)).status).toBe(400);
+  });
+});

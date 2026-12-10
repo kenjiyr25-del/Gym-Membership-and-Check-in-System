@@ -195,12 +195,12 @@
     const nav = document.getElementById('nav');
     if (!nav) return;
     nav.innerHTML = `
-      <header class="mx-auto flex max-w-7xl items-center gap-4 px-4 pt-5 sm:gap-6 sm:px-8 sm:pt-7">
+      <header class="mx-auto flex w-full max-w-7xl items-center gap-4 px-4 pt-5 sm:gap-6 sm:px-8 sm:pt-7">
         <a href="/" class="display flex items-center gap-2.5 text-2xl sm:text-[30px]">
           <span class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink">${logoMark(34)}</span>ChargeUp
         </a>
-        <nav class="hidden items-center gap-1 rounded-full bg-panel p-1.5 md:flex">
-          ${links.map(([key, href, label]) => `<a href="${href}" class="rounded-full px-5 py-2.5 text-sm font-semibold ${key === active ? 'bg-paper text-ink' : 'text-mute hover:text-paper'}">${label}</a>`).join('')}
+        <nav class="hidden items-center gap-2 md:flex">
+          ${links.map(([key, href, label]) => `<a href="${href}" class="rounded-full border px-5 py-2.5 text-sm font-bold ${key === active ? 'border-paper bg-paper text-ink' : 'border-line text-paper hover:bg-raised'}">${label}</a>`).join('')}
         </nav>
         <div class="ml-auto flex items-center gap-2">
           ${Auth.role ? `<span class="hidden rounded-full border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-mute sm:inline">${escapeHtml(Auth.role)}</span>

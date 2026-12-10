@@ -37,3 +37,22 @@
 @media (prefers-reduced-motion: reduce) {
   .plates-3d, .plates .plates-beat, .plates .plate, .plates .plate-ring, .plates .plates-hub, .plates .plates-ping { animation: none; }
 }
+
+/* Dashboard: everything on one screen when the window is wide and tall enough.
+   Smaller windows keep the normal stacked, scrolling page. */
+@media (min-width: 1280px) and (min-height: 700px) {
+  body.dash { display: flex; flex-direction: column; height: 100vh; overflow: hidden; padding-bottom: 20px; }
+  .dash .dash-main { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .dash .dash-top { flex: none; }
+  .dash .dash-bottom { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .dash .dash-panel { min-height: 0; }
+  .dash .dash-chart { flex: 1; height: auto; min-height: 0; }
+  .dash .dash-side { min-height: 0; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  /* the card stays still; only the rows scroll, under a slim dark scrollbar */
+  .dash .dash-list { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .dash .dash-list > :last-child {
+    flex: 1; min-height: 0; overflow-y: auto;
+    margin-right: -14px; padding-right: 14px;
+    scrollbar-width: thin; scrollbar-color: #3A3E46 transparent;
+  }
+}

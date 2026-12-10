@@ -21,8 +21,13 @@ async function main() {
 
   const app = createApp({ db });
   app.listen(PORT, () => {
-    console.log(`ChargeUp Gym running on port ${PORT}`);
+    const url = `http://localhost:${PORT}`;
+    console.log(`====================================`);
+    console.log(`ChargeUp Gym running`);
+    console.log(`Listening on ${url}`);
+    console.log(`----------------------------------`);
     console.log(`Database: ${DB_PATH}`);
+    console.log(`====================================`);
   });
 }
 
