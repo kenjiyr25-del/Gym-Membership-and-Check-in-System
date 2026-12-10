@@ -76,8 +76,13 @@
   if (!(await Gym.requireLogin())) return;
   Gym.renderNav('dashboard');
   const heroPlates = document.getElementById('heroPlates');
-  if (window.innerWidth >= 640) heroPlates.innerHTML = plates(330, 300);
-  else { heroPlates.className = 'absolute right-0 top-10 h-[150px] w-[170px]'; heroPlates.innerHTML = plates(170, 150, 0.5); }
+  function drawPlates() {
+    const w = heroPlates.parentElement.offsetWidth;
+    if (w >= 700) { heroPlates.className = 'absolute inset-y-0 right-6 w-[300px]'; heroPlates.innerHTML = plates(300, 300); } else if (w >= 440) { heroPlates.className = 'absolute right-5 top-12 h-[120px] w-[230px]'; heroPlates.innerHTML = plates(230, 120); } else { heroPlates.className = 'absolute right-4 top-12 h-[90px] w-[160px]'; heroPlates.innerHTML = plates(160, 90); }
+  }
+  drawPlates();
+  let platesTimer;
+  window.addEventListener('resize', () => { clearTimeout(platesTimer); platesTimer = setTimeout(drawPlates, 150); });
 
   let chart;
   const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;

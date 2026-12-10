@@ -11,32 +11,71 @@
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/app.js"></script>
   <script src="/vendor/html5-qrcode-2.3.8.min.js"></script>
+  <style>
+    #reader { border: 0 !important; }
+    #reader > div { display: none !important; } /* library's "Scanner paused" label; we draw our own */
+    #reader video { width: 100% !important; height: 100% !important; object-fit: cover; display: block; }
+    #reader canvas, #reader img, #reader #qr-shaded-region { display: none !important; }
+    .mirror #reader video { transform: scaleX(-1); }
+    @keyframes sweep { 0% { top: 12% } 50% { top: 84% } 100% { top: 12% } }
+    .scanline { animation: sweep 2.4s ease-in-out infinite; }
+    @keyframes pop { from { opacity: 0; transform: scale(.94) } to { opacity: 1; transform: none } }
+    .pop { animation: pop .18s ease-out; }
+  </style>
 </head>
 <body class="min-h-screen pb-28 md:pb-12">
   <div id="nav"></div>
   <main class="mx-auto max-w-6xl px-4 pt-6 sm:px-8">
     <h1 class="display text-5xl sm:text-6xl">Check-in</h1>
-    <p class="mt-1 text-mute">Type the member ID (GYM-0001 or just 1) or scan the member's QR pass.</p>
+    <p class="mt-1 text-mute">Point the camera at a member's QR pass, or type their member ID.</p>
 
-    <div class="mt-6 grid gap-5 lg:grid-cols-[1.1fr_1fr]">
+    <div class="mt-6 grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
       <div class="space-y-5">
-        <form id="checkinForm" class="flex items-center gap-2 rounded-full bg-panel p-2 pl-6">
-          <label for="code" class="sr-only">Member ID</label>
-          <input id="code" name="code" autocomplete="off" autofocus required
-            class="min-w-0 flex-1 bg-transparent font-mono text-xl uppercase tracking-wide text-paper placeholder-mute focus:outline-none sm:text-2xl"
-            placeholder="GYM-0001" />
-          <button class="btn-lime h-12 w-14 sm:h-14 sm:w-auto sm:px-7" aria-label="Check in"><span class="hidden sm:inline">Check in</span><span class="sm:hidden">→</span></button>
-        </form>
+        <section class="card overflow-hidden p-3 sm:p-4">
+          <div id="viewfinder" class="relative mx-auto aspect-square w-full max-w-[560px] overflow-hidden rounded-[22px] bg-ink">
+            <div id="reader" class="absolute inset-0"></div>
+            <!-- idle screen -->
+            <div id="idle" class="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
+              <span class="grid h-20 w-20 place-items-center rounded-full bg-lime/10 text-lime" id="idleIcon"></span>
+              <p class="display text-3xl sm:text-4xl">Scan QR pass</p>
+              <p id="idleText" class="max-w-xs text-sm text-mute">Works with a laptop webcam or a phone camera. Your browser will ask to use the camera the first time.</p>
+              <button id="startBtn" class="btn-lime px-7 py-4 text-base"></button>
+            </div>
+            <!-- live overlay -->
+            <div id="live" class="pointer-events-none absolute inset-0 hidden">
+              <div class="absolute inset-[12%]">
+                <span class="absolute left-0 top-0 h-12 w-12 rounded-tl-[22px] border-l-[5px] border-t-[5px] border-lime"></span>
+                <span class="absolute right-0 top-0 h-12 w-12 rounded-tr-[22px] border-r-[5px] border-t-[5px] border-lime"></span>
+                <span class="absolute bottom-0 left-0 h-12 w-12 rounded-bl-[22px] border-b-[5px] border-l-[5px] border-lime"></span>
+                <span class="absolute bottom-0 right-0 h-12 w-12 rounded-br-[22px] border-b-[5px] border-r-[5px] border-lime"></span>
+              </div>
+              <div class="scanline absolute inset-x-[14%] h-0.5 rounded-full bg-lime shadow-[0_0_18px_4px_rgba(212,255,58,.55)]"></div>
+              <p class="absolute inset-x-0 bottom-4 text-center"><span class="rounded-full bg-ink/75 px-4 py-2 text-sm font-semibold backdrop-blur">Hold the QR code inside the frame</span></p>
+            </div>
+            <!-- flash after a scan -->
+            <div id="flash" class="pointer-events-none absolute inset-0 hidden flex-col items-center justify-center gap-2 p-6 text-center"></div>
+          </div>
+          <div id="controls" class="mt-3 hidden flex-wrap items-center gap-2">
+            <label class="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-raised px-4 py-2.5 text-sm">
+              <span class="text-mute" id="camIcon"></span>
+              <select id="cameraSelect" class="min-w-0 flex-1 bg-transparent font-semibold text-paper focus:outline-none" aria-label="Camera"></select>
+            </label>
+            <button id="flipBtn" class="btn-ghost h-11 w-11" title="Switch camera" aria-label="Switch camera"></button>
+            <button id="torchBtn" class="btn-ghost hidden h-11 w-11" title="Flashlight" aria-label="Flashlight"></button>
+            <button id="stopBtn" class="btn-ghost h-11 px-4 text-sm"></button>
+          </div>
+        </section>
 
         <div id="result" class="hidden"></div>
 
-        <div class="card p-6">
-          <div class="flex items-center justify-between gap-3">
-            <div><h2 class="display text-2xl">Scan QR pass</h2><p class="text-sm text-mute">Needs HTTPS (or localhost). A USB scanner that types into the box also works.</p></div>
-            <button id="scanBtn" class="btn-ghost flex-none px-5 py-3 text-sm"></button>
-          </div>
-          <div id="reader" class="mt-4 overflow-hidden rounded-2xl empty:hidden"></div>
-        </div>
+        <form id="checkinForm" class="flex items-center gap-2 rounded-full bg-panel p-2 pl-6">
+          <label for="code" class="sr-only">Member ID</label>
+          <input id="code" name="code" autocomplete="off" required enterkeyhint="go"
+            class="min-w-0 flex-1 bg-transparent font-mono text-xl uppercase tracking-wide text-paper placeholder-mute focus:outline-none sm:text-2xl"
+            placeholder="Type ID: GYM-0001" />
+          <button class="btn-lime h-12 w-14 sm:h-14 sm:w-auto sm:px-7" aria-label="Check in"><span class="hidden sm:inline">Check in</span><span class="sm:hidden">→</span></button>
+        </form>
+        <p class="-mt-3 px-6 text-xs text-mute">A USB barcode scanner that types into this box also works.</p>
       </div>
 
       <div class="card p-6">
@@ -55,10 +94,9 @@
 
   const resultEl = document.getElementById('result');
   const codeInput = document.getElementById('code');
-  const scanBtn = document.getElementById('scanBtn');
-  scanBtn.innerHTML = `${icon('scan', 18)} Start camera`;
+  const finePointer = window.matchMedia('(pointer: fine)').matches; // mouse = desktop
+  if (finePointer) codeInput.focus(); // no keyboard pop-up on phones
   let busy = false;
-  let lastScan = { text: '', at: 0 };
 
   function batteryBlock(m, onLime) {
     if (!m) return '';
@@ -94,20 +132,29 @@
       ${m && (m.status === 'expired' || m.status === 'none') ? `<a href="/members?renew=${m.id}" class="btn-lime mt-5 w-full py-3.5">Renew membership ${icon('arrow', 18, 2.5)}</a>` : ''}`;
   }
 
+  // Returns 'ok' | 'warn' | 'info' | 'deny' so the scanner can flash the right colour
   async function checkIn(code, method) {
-    if (busy || !code) return;
+    if (busy || !code) return null;
     busy = true;
+    let kind = 'deny';
+    let title = 'Error';
+    let member = null;
     try {
       const { status, data } = await api('/api/checkins', { method: 'POST', body: { code, method }, allowError: true });
-      const first = data.member ? data.member.full_name.split(' ')[0] : '';
+      member = data.member || null;
+      const first = member ? member.full_name.split(' ')[0] : '';
       if (status === 201) {
-        show(data.warning ? 'warn' : 'ok', `Welcome, ${first}!`, data.warning || `Checked in at ${formatTime(data.checkin.checked_in_at)}.`, data.member);
+        kind = data.warning ? 'warn' : 'ok'; title = `Welcome, ${first}!`;
+        show(kind, title, data.warning || `Checked in at ${formatTime(data.checkin.checked_in_at)}.`, member);
       } else if (status === 200 && data.duplicate) {
-        show('info', 'Already in', `Checked in at ${formatTime(data.checkin.checked_in_at)}. Not counted twice.`, data.member);
+        kind = 'info'; title = 'Already in';
+        show(kind, title, `Checked in at ${formatTime(data.checkin.checked_in_at)}. Not counted twice.`, member);
       } else if (status === 403) {
-        show('deny', 'Entry denied', data.alert, data.member);
+        title = 'Entry denied';
+        show(kind, title, data.alert, member);
       } else if (status !== 401) {
-        show('deny', 'Not found', data.error || 'Something went wrong');
+        title = 'Not found';
+        show(kind, title, data.error || 'Something went wrong');
       }
       loadToday();
     } catch (err) {
@@ -115,8 +162,9 @@
     } finally {
       busy = false;
       codeInput.value = '';
-      codeInput.focus();
+      if (finePointer && !scanner) codeInput.focus();
     }
+    return { kind, title, member };
   }
 
   document.getElementById('checkinForm').addEventListener('submit', (e) => {
@@ -124,30 +172,194 @@
     checkIn(codeInput.value.trim(), 'manual');
   });
 
+  // ---------- camera scanner ----------
+  const $ = (id) => document.getElementById(id);
+  const viewfinder = $('viewfinder');
+  const flash = $('flash');
+  const select = $('cameraSelect');
+  const torchBtn = $('torchBtn');
+  $('idleIcon').innerHTML = icon('scan', 40, 2.2);
+  $('camIcon').innerHTML = icon('scan', 16);
+  $('startBtn').innerHTML = `${icon('scan', 20, 2.4)} Start camera`;
+  $('flipBtn').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2M20 4v4h-4M4 20v-4h4"/></svg>';
+  torchBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>';
+  $('stopBtn').innerHTML = `${icon('x', 16)} Stop`;
+
   let scanner = null;
-  scanBtn.addEventListener('click', async () => {
-    if (scanner) {
-      await scanner.stop().catch(() => {});
-      scanner.clear();
-      scanner = null;
-      scanBtn.innerHTML = `${icon('scan', 18)} Start camera`;
-      return;
-    }
-    if (typeof Html5Qrcode === 'undefined') { Gym.toast('QR library failed to load', 'error'); return; }
-    scanner = new Html5Qrcode('reader');
+  let cameras = [];
+  let paused = false;
+  let torchOn = false;
+  let lastScan = { text: '', at: 0 };
+  const SAME_CODE_WAIT = 8000; // a pass held in front of the camera is not re-sent for 8 s
+  const store = {
+    get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } },
+  };
+  const isBack = (label) => /back|rear|environment|trás|後|후면/i.test(label || '');
+
+  function idle(message, isError) {
+    $('idle').classList.remove('hidden');
+    $('live').classList.add('hidden');
+    $('controls').classList.add('hidden');
+    $('controls').classList.remove('flex');
+    $('idleText').innerHTML = message;
+    $('idleText').className = `max-w-xs text-sm ${isError ? 'rounded-xl bg-danger-soft px-3 py-2 font-semibold text-danger' : 'text-mute'}`;
+  }
+
+  // Plain-language reasons the camera did not open
+  function cameraError(err) {
+    const name = (err && err.name) || '';
+    const text = String((err && err.message) || err || '');
+    if (!window.isSecureContext) return 'The camera only works on a secure (https://) address. Open this page with https:// or on localhost.';
+    if (name === 'NotAllowedError' || /permission|denied|not allowed/i.test(text)) return 'Camera permission was blocked. Tap the lock or camera icon in the address bar, allow the camera, then try again.';
+    if (name === 'NotFoundError' || /not found|no camera|Requested device not found/i.test(text)) return 'No camera was found on this device.';
+    if (name === 'NotReadableError' || /in use|could not start|NotReadable/i.test(text)) return 'The camera is being used by another app (Zoom, Messenger, Camera). Close it and try again.';
+    return `The camera could not start: ${escapeHtml(text)}`;
+  }
+
+  function beep(ok) {
     try {
-      await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } }, (text) => {
-        const now = Date.now();
-        if (text === lastScan.text && now - lastScan.at < 4000) return;
-        lastScan = { text, at: now };
-        checkIn(text, 'qr');
-      });
-      scanBtn.innerHTML = `${icon('x', 18)} Stop camera`;
+      const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square';
+      g.gain.setValueAtTime(0.15, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (ok ? 0.18 : 0.4));
+      o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.4);
+    } catch (e) { /* sound is optional */ }
+    if (navigator.vibrate) navigator.vibrate(ok ? 80 : [60, 60, 60]);
+  }
+
+  function showFlash(r) {
+    const look = {
+      ok: ['bg-lime/90 text-ink', 'check'], warn: ['bg-lime/90 text-ink', 'alert'],
+      info: ['bg-paper/90 text-ink', 'info'], deny: ['bg-danger/90 text-ink', 'x'],
+    }[r.kind];
+    flash.className = `pop pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center ${look[0]}`;
+    flash.innerHTML = `<span class="grid h-20 w-20 place-items-center rounded-full bg-ink text-paper">${icon(look[1], 44, 3)}</span>
+      <p class="display mt-2 text-4xl leading-none sm:text-5xl">${escapeHtml(r.title)}</p>
+      ${r.member ? `<p class="font-mono text-sm font-bold">${escapeHtml(r.member.member_code)} · ${r.member.battery_percent}% battery</p>` : ''}`;
+  }
+
+  async function onScan(text) {
+    if (paused || busy) return;
+    const now = Date.now();
+    if (text === lastScan.text && now - lastScan.at < SAME_CODE_WAIT) return;
+    lastScan = { text, at: now };
+    paused = true;
+    try { scanner.pause(true); } catch (e) { /* older browsers */ }
+    const r = await checkIn(text.trim(), 'qr');
+    if (r) { beep(r.kind === 'ok' || r.kind === 'warn' || r.kind === 'info'); showFlash(r); }
+    if (!finePointer) $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Show the result for a moment, then scan the next member
+    setTimeout(() => {
+      flash.classList.add('hidden'); flash.classList.remove('flex');
+      try { if (scanner) scanner.resume(); } catch (e) { /* ignore */ }
+      paused = false;
+    }, 2200);
+  }
+
+  async function listCameras() {
+    try { cameras = await Html5Qrcode.getCameras(); } catch (e) { cameras = []; }
+    select.innerHTML = cameras.map((c, i) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label || `Camera ${i + 1}`)}</option>`).join('');
+    $('flipBtn').classList.toggle('hidden', cameras.length < 2);
+    select.parentElement.classList.toggle('hidden', cameras.length < 2);
+  }
+
+  // Saved choice first, then a back camera (phones), then the default
+  function pickCamera() {
+    const saved = store.get('gym_camera');
+    if (saved && cameras.some((c) => c.id === saved)) return saved;
+    const back = cameras.filter((c) => isBack(c.label));
+    if (back.length) return back[back.length - 1].id; // last back camera is usually the main lens
+    return null;
+  }
+
+  async function startCamera(cameraId) {
+    if (typeof Html5Qrcode === 'undefined') { idle('The QR scanner failed to load. Refresh the page.', true); return; }
+    if (!window.isSecureContext) { idle(cameraError(), true); return; }
+    await stopCamera(true);
+    $('startBtn').disabled = true;
+    $('idleText').textContent = 'Starting camera…';
+    scanner = new Html5Qrcode('reader', {
+      verbose: false,
+      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    });
+    const source = cameraId ? { deviceId: { exact: cameraId } } : { facingMode: 'environment' };
+    try {
+      await scanner.start(source, { fps: 12, aspectRatio: 1 }, onScan, () => {});
     } catch (err) {
       scanner = null;
-      Gym.toast(`Camera not available: ${err.message || err}`, 'error');
+      $('startBtn').disabled = false;
+      idle(cameraError(err), true);
+      return;
     }
+    $('startBtn').disabled = false;
+    store.set('gym_scan_on', '1');
+    $('idle').classList.add('hidden');
+    $('live').classList.remove('hidden');
+    $('controls').classList.remove('hidden');
+    $('controls').classList.add('flex');
+
+    // Labels are only readable after permission, so list cameras now
+    if (!cameras.length || !cameras[0].label) await listCameras();
+    const track = (() => { try { return scanner.getRunningTrackSettings(); } catch (e) { return {}; } })();
+    const activeId = cameraId || track.deviceId || '';
+    if (activeId) select.value = activeId;
+    const label = (cameras.find((c) => c.id === select.value) || {}).label || '';
+    const front = track.facingMode === 'user' || (!isBack(label) && finePointer);
+    viewfinder.classList.toggle('mirror', front);
+
+    // On a phone that opened the front camera, switch to the back one once
+    if (!cameraId && !finePointer && !isBack(label)) {
+      const better = pickCamera();
+      if (better && better !== activeId) { startCamera(better); return; }
+    }
+    // Flashlight button only when the camera supports it
+    torchOn = false;
+    let torch = false;
+    try { torch = Boolean(scanner.getRunningTrackCapabilities().torch); } catch (e) { /* no torch */ }
+    torchBtn.classList.toggle('hidden', !torch);
+  }
+
+  async function stopCamera(keepState) {
+    if (scanner) {
+      try { await scanner.stop(); } catch (e) { /* already stopped */ }
+      try { scanner.clear(); } catch (e) { /* ignore */ }
+      scanner = null;
+    }
+    paused = false;
+    if (!keepState) {
+      store.set('gym_scan_on', '0');
+      idle('Camera is off. Start it again to scan the next member.');
+      if (finePointer) codeInput.focus();
+    }
+  }
+
+  $('startBtn').addEventListener('click', () => startCamera(pickCamera()));
+  $('stopBtn').addEventListener('click', () => stopCamera(false));
+  select.addEventListener('change', () => { store.set('gym_camera', select.value); startCamera(select.value); });
+  $('flipBtn').addEventListener('click', () => {
+    if (cameras.length < 2) return;
+    const i = cameras.findIndex((c) => c.id === select.value);
+    const next = cameras[(i + 1) % cameras.length].id;
+    store.set('gym_camera', next);
+    startCamera(next);
   });
+  torchBtn.addEventListener('click', async () => {
+    try {
+      torchOn = !torchOn;
+      await scanner.applyVideoConstraints({ advanced: [{ torch: torchOn }] });
+      torchBtn.classList.toggle('bg-lime', torchOn); torchBtn.classList.toggle('text-ink', torchOn);
+    } catch (e) { Gym.toast('Flashlight not supported on this camera', 'error'); }
+  });
+  // Stop the camera when the tab is hidden (saves battery, frees the camera)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && scanner) stopCamera(true).then(() => idle('Camera paused while the page was hidden.'));
+    else if (!document.hidden && !scanner && store.get('gym_scan_on') === '1') startCamera(pickCamera());
+  });
+
+  if (!window.isSecureContext) idle(cameraError(), true);
+  else if (store.get('gym_scan_on') === '1') startCamera(pickCamera()); // reopen if it was on last time
 
   async function loadToday() {
     const { data } = await api('/api/checkins');

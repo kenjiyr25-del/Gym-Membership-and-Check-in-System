@@ -90,9 +90,8 @@
     return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
   }
 
+  // ChargeUp logo: a dumbbell whose bar is a charged battery. Uses the text colour of its parent.
   const LOGO_ART = '<rect x="6" y="25" width="5" height="14" rx="2"/><rect x="13" y="17" width="6" height="30" rx="2.5"/><rect x="21" y="23" width="22" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="3.2"/><rect x="25" y="27" width="4" height="10" rx="1"/><rect x="30" y="27" width="4" height="10" rx="1"/><rect x="35" y="27" width="4" height="10" rx="1"/><rect x="45" y="17" width="6" height="30" rx="2.5"/><rect x="53" y="25" width="5" height="14" rx="2"/>';
-
-  // ChargeUp logo: dumbbell whose bar is a charged battery. Uses the text colour of its parent.
   function logoMark(size = 34) {
     return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${LOGO_ART}</svg>`;
   }
@@ -166,11 +165,11 @@
   const PLAN_NAMES = { daily: 'Daily', monthly: 'Monthly', annual: 'Annual' };
   const planName = (code) => PLAN_NAMES[code] || '—';
 
-  // Hero graphic: the ChargeUp dumbbell-battery logo, drawn large and cropped by the right edge.
-  // Same arguments as before (width, height, k) so every page keeps working.
-  function plates(width = 330, height = 300, k = 1) {
-    const s = (width * 0.72) / 52; // the logo art is 52 units wide
-    const tx = width * 1.06 - 58 * s;
+  // Hero graphic: the ChargeUp dumbbell-battery logo, sized to fit the box it is given.
+  // Same arguments as the old barbell (width, height) so every page keeps working.
+  function plates(width = 300, height = 140) {
+    const s = Math.min((width * 0.78) / 52, (height * 0.85) / 30); // the logo art is 52 x 30 units
+    const tx = width * 0.98 - 58 * s;
     const ty = height * 0.52 - 32 * s;
     return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="pointer-events-none absolute bottom-0 right-0" aria-hidden="true">
       <g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${s.toFixed(3)})" fill="#141518" color="#141518">${LOGO_ART}</g></svg>`;
@@ -225,7 +224,7 @@
     wrap.innerHTML = `
       <form class="w-full max-w-sm overflow-hidden rounded-[30px] bg-panel">
         <div class="relative h-36 overflow-hidden bg-lime p-6 text-ink">
-          ${plates(240, 144, 0.55)}
+          <div class="absolute right-5 top-0 h-full w-[190px]">${plates(190, 144)}</div>
           <p class="text-[11px] font-extrabold tracking-[0.12em]">CHARGEUP GYM</p>
           <h2 class="display mt-2 text-5xl leading-none">Staff<br>login</h2>
         </div>

@@ -19,3 +19,21 @@
   .avatar { @apply inline-grid flex-none place-items-center rounded-full text-xs font-extrabold text-ink; }
   .row-line { @apply border-t border-line; }
 }
+
+/* Barbell: slow 3D tilt, the whole bar beats, plates glow, and a ping spreads from the middle */
+@keyframes barbell-tilt {
+  0%, 100% { transform: perspective(700px) rotateX(10deg) rotateY(-24deg); }
+  50% { transform: perspective(700px) rotateX(4deg) rotateY(24deg); }
+}
+.plates-3d { transform: perspective(700px) rotateX(8deg) rotateY(-16deg); animation: barbell-tilt 7s ease-in-out infinite; will-change: transform; }
+@keyframes plate-beat { 0%, 40%, 100% { transform: scale(1) } 10% { transform: scale(1.07) } 22% { transform: scale(1.015) } 30% { transform: scale(1.05) } }
+@keyframes ring-glow { 0%, 40%, 100% { stroke-opacity: .25 } 10%, 30% { stroke-opacity: .9 } }
+@keyframes hub-beat { 0%, 40%, 100% { transform: scale(1) } 10%, 30% { transform: scale(1.35) } }
+@keyframes hub-ping { 0% { transform: scale(1); opacity: .9 } 70%, 100% { transform: scale(5); opacity: 0 } }
+.plates .plates-beat { animation: plate-beat 1.6s ease-in-out infinite; }
+.plates .plate-ring { animation: ring-glow 1.6s ease-in-out infinite; }
+.plates .plates-hub { animation: hub-beat 1.6s ease-in-out infinite; }
+.plates .plates-ping { opacity: 0; animation: hub-ping 1.6s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .plates-3d, .plates .plates-beat, .plates .plate, .plates .plate-ring, .plates .plates-hub, .plates .plates-ping { animation: none; }
+}

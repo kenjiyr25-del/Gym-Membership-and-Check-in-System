@@ -13,7 +13,7 @@ ELEC3 (Node.js) final project.
 |---|---|
 | Member registration and plans (daily ₱100, monthly ₱1,200, annual ₱12,000) | Members page → **Register member** |
 | Payment records and automatic expiry computation | Members → **Renew**, Payments page (owner) |
-| Check-in by member ID or QR code (camera or USB scanner) | Check-in page |
+| Check-in by QR code with a laptop webcam or phone camera (auto check-in), member ID, or USB scanner | Check-in page |
 | Expired-member alerts (entry denied) and "expiring soon" warnings | Check-in page, Dashboard |
 | Peak-hour attendance chart (Chart.js) | Dashboard |
 | **Member portal**: members log in with their member ID and PIN to see their QR pass, battery, plan, payments and check-in history, and change their PIN | `/member` |
@@ -23,7 +23,7 @@ ELEC3 (Node.js) final project.
 
 ## Design and the membership battery
 
-The interface uses a dark, neon-lime design (Anton display font, pill buttons, rounded cards). It is mobile-first: on phones, a bottom tab bar replaces the top navigation.
+The interface uses a dark, neon-lime design (Anton display font, pill buttons, rounded cards). The ChargeUp logo (a dumbbell whose bar is a charged battery) is the hero graphic on the dashboard, login screens and 404 page. It is mobile-first: on phones, a bottom tab bar replaces the top navigation.
 
 The battery shows how much of a member's current plan is left:
 
@@ -34,6 +34,19 @@ The battery shows how much of a member's current plan is left:
 - **Empty (0%):** expired or no plan. Entry is denied.
 
 The members list has a **Low battery** filter that sorts members with the least time left to the top. The calculation is `getBattery()` in `src/services/membership.js`, and the API returns it as `battery_percent` and `battery_level`.
+
+## QR scanning with a webcam or phone camera
+
+On the **Check-in** page, tap **Start camera** and hold the member's QR pass (printed, or on their phone at `/member`) in front of the camera.
+
+- **Automatic check-in:** each member is checked in as soon as their code is read. The scanner flashes lime (welcome), white (already in) or red (denied), beeps and vibrates on phones, then is ready for the next member about 2 seconds later. A pass held in front of the camera is not sent twice.
+- **Picking a camera:**
+  - Phones use the back camera automatically.
+  - When there is more than one camera, a picker and a switch button appear. The choice is remembered.
+  - A flashlight button appears on phones that support it.
+- **Camera state:** the camera stays on between visits to the page and pauses when you switch tabs.
+- **Why HTTPS is needed:** browsers only allow web pages to use the camera on a secure `https://` address (or `localhost` while developing). Hostinger gives your domain a free SSL certificate, so open the site as `https://your-domain`. If the page is opened with plain `http://`, the scanner explains this instead of failing silently.
+- **Testing on your phone:** deploy to Hostinger and open `https://your-domain/checkin` on the phone. A local `http://192.168.x.x:3000` address will **not** work on a phone, because it is not secure. Laptops can test at `http://localhost:3000`.
 
 ## Member portal
 
