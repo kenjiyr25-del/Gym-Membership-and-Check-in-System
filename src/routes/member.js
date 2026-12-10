@@ -9,6 +9,8 @@ const {
 const { validateBody } = require('../middleware/validate');
 const { httpError } = require('../middleware/common');
 const { ctx } = require('./context');
+const { PLANS } = require('../services/membership');
+const { startCheckout } = require('./stripe');
 
 const router = express.Router();
 const WRONG = 'Wrong member ID or PIN';
@@ -118,6 +120,21 @@ router.put(
     setMemberPin(db, req.memberId, req.valid.new_pin);
     const session = createSession(db, req.memberId, now); // other devices are logged out
     res.json({ ok: true, ...session });
+  },
+);
+
+// POST /api/member/checkout { plan } -> { url } of a Stripe Checkout page for the member's own renewal
+router.post(
+  '/checkout',
+  requireMember,
+  validateBody({ plan: { type: 'string', required: true, enum: Object.keys(PLANS), label: 'Plan' } }),
+  async (req, res, next) => {
+    try {
+      const checkout = await startCheckout(req, req.memberId, req.valid.plan, { successPath: '/member', cancelPath: '/member' });
+      res.status(201).json(checkout);
+    } catch (err) {
+      next(err);
+    }
   },
 );
 

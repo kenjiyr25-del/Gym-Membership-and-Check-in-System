@@ -39,6 +39,15 @@
     clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },
   };
 
+  // Stripe online renewal: on when the gym has added its Stripe key.
+  let stripe = { enabled: false, mode: null };
+  let plans = [];
+  const ready = Promise.all([
+    fetch('/api/stripe/config').then((r) => r.json()).then((c) => { stripe = c; }).catch(() => {}),
+    fetch('/api/plans').then((r) => r.json()).then((d) => { plans = d.plans || []; }).catch(() => {}),
+  ]);
+  const renewWhere = () => (stripe.enabled ? 'Renew online below or at the front desk' : 'Renew at the front desk');
+
   async function call(path, method = 'GET', body) {
     const headers = { 'Content-Type': 'application/json' };
     if (token.get()) headers['x-member-token'] = token.get();
@@ -104,9 +113,9 @@
   function batteryMessage(m) {
     const msgs = {
       full: ['Fully charged', 'Your membership is good to go. See you on the floor.'],
-      low: ['Running low', 'Less than 40% of your plan is left. Renew at the front desk any time; no paid days are lost.'],
-      critical: ['Almost empty', 'Your plan ends in 3 days or less. Renew at the front desk to keep training.'],
-      empty: [m.status === 'none' ? 'No plan yet' : 'Expired', 'Entry is blocked until you renew at the front desk.'],
+      low: ['Running low', `Less than 40% of your plan is left. ${renewWhere()} any time; no paid days are lost.`],
+      critical: ['Almost empty', `Your plan ends in 3 days or less. ${renewWhere()} to keep training.`],
+      empty: [m.status === 'none' ? 'No plan yet' : 'Expired', `Entry is blocked until you renew. ${renewWhere()}.`],
     };
     return msgs[m.battery_level] || msgs.empty;
   }
@@ -170,6 +179,19 @@
             </div>
           </div>
 
+          ${stripe.enabled ? `<div class="card p-6 sm:p-7">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="display text-3xl">Renew online</h2>
+              ${stripe.mode === 'test' ? '<span class="tag border border-lime/40 text-lime">Test mode</span>' : ''}
+            </div>
+            <p class="mt-1 text-sm text-mute">${m.status === 'active' || m.status === 'expiring' ? 'Your new plan starts the day after your current one ends, so no paid days are lost.' : 'Your new plan starts today.'} Secure payment by Stripe.</p>
+            <div class="mt-4 grid gap-2 sm:grid-cols-3">${plans.map((p) => `
+              <button data-plan="${escapeHtml(p.code)}" class="${p.code === (m.current_plan || 'monthly') ? 'btn-lime' : 'btn-ghost'} flex-col py-3.5">
+                <span class="font-bold">${escapeHtml(p.name)}</span><span class="display text-2xl">${peso(p.price)}</span></button>`).join('')}</div>
+            <p class="pay-error mt-3 hidden rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger"></p>
+            ${stripe.mode === 'test' ? '<p class="mt-3 text-xs text-mute">Test mode: no real money is charged. Pay with card 4242 4242 4242 4242, any future date and any CVC.</p>' : ''}
+          </div>` : ''}
+
           <div class="grid grid-cols-3 gap-3">
             <div class="card p-5"><p class="label">This month</p><p class="display mt-2 text-4xl">${d.visits.this_month}</p><p class="text-xs text-mute">visits</p></div>
             <div class="card p-5"><p class="label">All time</p><p class="display mt-2 text-4xl">${d.visits.total}</p><p class="text-xs text-mute">visits</p></div>
@@ -204,6 +226,45 @@
       </div>`;
     document.getElementById('printBtn').addEventListener('click', () => window.print());
     document.getElementById('pinBtn').addEventListener('click', openChangePin);
+    app.querySelectorAll('[data-plan]').forEach((btn) => btn.addEventListener('click', () => payOnline(btn)));
+  }
+
+  // Sends the member to Stripe's checkout page; Stripe brings them back to /member?paid=...
+  async function payOnline(btn) {
+    const box = app.querySelector('.pay-error');
+    app.querySelectorAll('[data-plan]').forEach((b) => { b.disabled = true; });
+    btn.querySelector('span').textContent = 'Opening Stripe…';
+    const res = await call('/api/member/checkout', 'POST', { plan: btn.dataset.plan });
+    if (res.ok && res.data.url) { location.href = res.data.url; return; }
+    if (res.status === 401) { token.clear(); showLogin('Please log in again.'); return; }
+    box.textContent = res.data.error || 'Could not start the payment';
+    box.classList.remove('hidden');
+    app.querySelectorAll('[data-plan]').forEach((b) => { b.disabled = false; });
+    btn.querySelector('span').textContent = (plans.find((p) => p.code === btn.dataset.plan) || {}).name || 'Try again';
+  }
+
+  // Back from Stripe: record the payment (if the webhook has not already) and say so.
+  async function handleReturn() {
+    const params = new URLSearchParams(location.search);
+    const paid = params.get('paid');
+    if (params.get('canceled')) toast('Payment canceled. Nothing was charged.', 'info');
+    if (paid) {
+      let data = {};
+      for (let i = 0; i < 5; i += 1) { // a just-finished payment can take a moment to show as paid
+        data = await fetch(`/api/stripe/confirm?session_id=${encodeURIComponent(paid)}`).then((r) => r.json()).catch(() => ({}));
+        if (data.status !== 'pending') break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      if (data.status === 'paid') {
+        toast(`Payment received. Your ${planName(data.plan)} plan runs until ${formatDate(data.expiry_date)}.`, 'success');
+      } else {
+        toast(data.error || 'We could not confirm the payment yet. Refresh in a minute or ask the front desk.', 'error');
+      }
+    }
+    if (paid || params.get('canceled')) {
+      params.delete('paid'); params.delete('canceled');
+      history.replaceState(null, '', `/member${params.toString() ? `?${params}` : ''}`);
+    }
   }
 
   function openChangePin() {
@@ -258,7 +319,7 @@
     showLogin();
   });
 
-  load();
+  ready.then(handleReturn).then(load);
 }());
 </script>
 </body>

@@ -4,20 +4,29 @@ const path = require('path');
 const express = require('express');
 const { identify } = require('./middleware/auth');
 const { createLockout } = require('./services/memberAuth');
+const { createStripeClient, stripeMode } = require('./services/stripe');
+const { webhookHandler } = require('./routes/stripe');
 const {
   requestLogger, securityHeaders, apiNotFound, errorHandler,
 } = require('./middleware/common');
 
-function createApp({ db, now = () => new Date() }) {
+// `stripe` defaults to a client made from STRIPE_SECRET_KEY (or null when it is not set).
+function createApp({
+  db, now = () => new Date(), stripe = createStripeClient(), mode = stripeMode(),
+}) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.locals.db = db;
   app.locals.now = now;
   app.locals.memberLockout = createLockout();
+  app.locals.stripe = stripe;
+  app.locals.stripeMode = stripe ? (mode || 'test') : null;
 
   app.use(requestLogger);
   app.use(securityHeaders);
+  // Stripe signs the exact bytes it sends, so the webhook reads the raw body (before express.json).
+  app.post('/api/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), webhookHandler);
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', identify);
@@ -28,6 +37,7 @@ function createApp({ db, now = () => new Date() }) {
   app.use('/api/payments', require('./routes/payments'));
   app.use('/api/checkins', require('./routes/checkins'));
   app.use('/api/stats', require('./routes/stats'));
+  app.use('/api/stripe', require('./routes/stripe').router);
   app.use('/api', apiNotFound);
 
   app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));

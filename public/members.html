@@ -69,7 +69,13 @@
 
   const { data: { plans } } = await api('/api/plans');
   const planOptions = plans.map((p) => `<option value="${p.code}" data-price="${p.price}">${p.name} – ${peso(p.price)}</option>`).join('');
-  const methodOptions = ['cash', 'gcash', 'card', 'bank'].map((m) => `<option value="${m}">${m === 'gcash' ? 'GCash' : m[0].toUpperCase() + m.slice(1)}</option>`).join('');
+  // Stripe is the default payment method when it is set up (STRIPE_SECRET_KEY).
+  // Cash and the other desk methods are still there for walk-in payments.
+  const { data: stripeCfg } = await api('/api/stripe/config', { allowError: true });
+  const stripeOn = Boolean(stripeCfg && stripeCfg.enabled);
+  const stripeTest = stripeOn && stripeCfg.mode === 'test';
+  const deskMethods = ['cash', 'gcash', 'card', 'bank'].map((m) => `<option value="${m}">${m === 'gcash' ? 'GCash (at desk)' : m === 'card' ? 'Card (desk terminal)' : m[0].toUpperCase() + m.slice(1)}</option>`).join('');
+  const methodOptions = (stripeOn ? `<option value="stripe">Stripe${stripeTest ? ' (test mode)' : ''}</option>` : '') + deskMethods;
 
   const modal = document.getElementById('modal');
   function openModal(title, html) {
@@ -78,7 +84,7 @@
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }
-  function closeModal() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+  function closeModal() { checkoutWatch += 1; modal.classList.add('hidden'); modal.classList.remove('flex'); }
   document.getElementById('modalClose').addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
 
@@ -89,26 +95,72 @@
       <label class="${lbl} sm:col-span-2">Amount paid (₱)<input name="amount" type="number" min="0" step="0.01" class="field mt-1.5" /></label>
       <label class="${lbl}">Method<select name="method" class="field mt-1.5 normal-case tracking-normal">${methodOptions}</select></label></div>`;
   }
-  function wirePrice(form) {
+  // submitLabels: [desk label, Stripe label] for the submit button
+  function wirePrice(form, submitLabels) {
     const sync = () => {
       const opt = form.plan.selectedOptions[0];
+      const viaStripe = form.method.value === 'stripe' && Boolean(form.plan.value);
       form.amount.value = opt && opt.dataset.price ? opt.dataset.price : '';
-      form.amount.disabled = !form.plan.value;
+      // Stripe always charges the plan price, so the amount cannot be changed
+      form.amount.disabled = !form.plan.value || viaStripe;
       form.method.disabled = !form.plan.value;
+      const note = form.querySelector('.stripe-note');
+      if (note) note.classList.toggle('hidden', !viaStripe);
+      if (submitLabels) {
+        form.querySelector('button[type=submit]').innerHTML = `${submitLabels[viaStripe ? 1 : 0]} ${icon('arrow', 18, 2.5)}`;
+      }
     };
     form.plan.addEventListener('change', sync);
+    form.method.addEventListener('change', sync);
     sync();
+  }
+  const stripeNote = () => `<p class="stripe-note hidden rounded-xl border border-lime/30 bg-ink px-3 py-2 text-xs text-mute">
+      Next you get a Stripe checkout QR code. The member scans it and pays on their phone, or you open it on this device.
+      The plan is added automatically once Stripe confirms the payment.${stripeTest ? ' <b class="text-lime">Test mode:</b> pay with card 4242 4242 4242 4242, any future date and CVC.' : ''}</p>`;
+
+  // Shows the Stripe checkout QR + link and waits for the payment to go through.
+  let checkoutWatch = 0;
+  async function openCheckout(memberId, memberName, plan, intro = '') {
+    const { data: co } = await api(`/api/members/${memberId}/checkout`, { method: 'POST', body: { plan } });
+    const watch = ++checkoutWatch;
+    openModal(`Pay with Stripe · ${memberName}`, `${intro}
+      <div class="rounded-[26px] bg-lime p-5 text-center text-ink">
+        <p class="text-[11px] font-extrabold tracking-[0.12em]">SCAN TO PAY ${escapeHtml(planName(plan).toUpperCase())}${stripeTest ? ' · TEST MODE' : ''}</p>
+        <img src="${co.qr}" alt="Stripe checkout QR code" class="mx-auto my-4 h-52 w-52 rounded-2xl bg-white p-3" />
+        <p class="display text-3xl leading-none">${peso((plans.find((p) => p.code === plan) || {}).price)}</p>
+      </div>
+      <p id="coStatus" class="mt-4 flex items-center justify-center gap-2 text-sm text-mute"><span class="inline-block h-2 w-2 animate-pulse rounded-full bg-lime"></span> Waiting for payment…</p>
+      <a href="${escapeHtml(co.url)}" target="_blank" rel="noopener" class="btn-ghost mt-4 w-full py-3.5">Open checkout on this device ${icon('arrow', 18)}</a>`);
+    const poll = async () => {
+      if (watch !== checkoutWatch || modal.classList.contains('hidden')) return;
+      try {
+        const { data } = await api(`/api/stripe/confirm?session_id=${encodeURIComponent(co.session_id)}`, { allowError: true });
+        if (watch !== checkoutWatch) return;
+        if (data.status === 'paid') {
+          closeModal();
+          toast(`Paid with Stripe. ${data.member.full_name} is charged to ${data.member.battery_percent}% until ${formatDate(data.member.expiry_date)}`, 'success');
+          load();
+          return;
+        }
+        if (data.status === 'expired') {
+          document.getElementById('coStatus').textContent = 'This checkout expired. Close and start a new one.';
+          return;
+        }
+      } catch (e) { /* try again */ }
+      setTimeout(poll, 3000);
+    };
+    setTimeout(poll, 3000);
   }
   function formBody(form) {
     const body = {};
     new FormData(form).forEach((v, k) => { if (String(v).trim() !== '') body[k] = String(v).trim(); });
     return body;
   }
-  async function submitForm(form, path, method, success) {
+  async function submitForm(form, path, method, success, body = formBody(form)) {
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const { data } = await api(path, { method, body: formBody(form) });
+      const { data } = await api(path, { method, body });
       closeModal();
       success(data);
       load();
@@ -139,16 +191,20 @@
   function openRegister() {
     openModal('Register member', `<form class="space-y-3">${memberFieldsHtml()}
       <label class="${lbl}">Member portal PIN<input name="member_pin" inputmode="numeric" maxlength="6" pattern="[0-9]{4,6}" placeholder="Leave blank to make a random 6-digit PIN" class="field mt-1.5 font-mono" /></label>
-      <p class="pt-2 text-sm font-bold">First payment</p>${paymentFields(false)}${submitRow('Register')}</form>`);
+      <p class="pt-2 text-sm font-bold">First payment</p>${paymentFields(false)}${stripeNote()}${submitRow('Register')}</form>`);
     const form = modal.querySelector('form');
     form.plan.value = 'monthly';
-    wirePrice(form);
+    wirePrice(form, ['Register', 'Register &amp; pay with Stripe']);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
+      const stripePlan = form.method.value === 'stripe' && form.plan.value ? form.plan.value : null;
+      // With Stripe, the member is saved first and the plan is added once Stripe confirms payment.
+      const body = formBody(form);
+      if (stripePlan) { delete body.plan; delete body.amount; delete body.method; }
       submitForm(form, '/api/members', 'POST', (d) => {
         toast(`${d.member.full_name} registered as ${d.member.member_code}`, 'success');
-        showPass(d.member, d.qr, d.member_pin);
-      });
+        showPass(d.member, d.qr, d.member_pin, stripePlan);
+      }, body);
     });
   }
 
@@ -162,7 +218,7 @@
       <p class="mt-2 text-xs text-mute">Give this to the member now. It is not shown again. They log in at <b class="text-paper">${escapeHtml(location.host)}/member</b>.</p>
     </div>`;
 
-  function showPass(m, qr, pin) {
+  function showPass(m, qr, pin, stripePlan) {
     openModal('Member registered', `
       <div class="rounded-[26px] bg-lime p-5 text-ink">
         <div class="flex items-center justify-between"><span class="display text-xl">ChargeUp</span>${statusBadge(m.status).replace('bg-lime/15 text-lime', 'bg-ink text-lime')}</div>
@@ -171,7 +227,15 @@
         <p class="font-mono text-sm text-lime-deep">${escapeHtml(m.member_code)} · ${planName(m.current_plan).toUpperCase()}</p>
       </div>
       ${pinBox(m.member_code, pin)}
+      ${stripePlan ? `<button data-go="pay" class="btn-lime mt-4 w-full py-3.5">Next: pay ${escapeHtml(planName(stripePlan))} with Stripe ${icon('arrow', 18, 2.5)}</button>` : ''}
       <a href="/card?code=${encodeURIComponent(m.member_code)}" target="_blank" class="btn-ghost mt-4 w-full py-3.5">Open printable member pass ${icon('arrow', 18)}</a>`);
+    const pay = modal.querySelector('[data-go=pay]');
+    if (pay) {
+      pay.addEventListener('click', () => {
+        pay.disabled = true;
+        openCheckout(m.id, m.full_name, stripePlan).catch((err) => { pay.disabled = false; toast(err.message, 'error'); });
+      });
+    }
   }
 
   async function openRenew(id) {
@@ -179,12 +243,25 @@
     const m = data.member;
     openModal(`Renew · ${m.full_name}`, `<form class="space-y-3">${bigBattery(m)}
       <p class="text-xs text-mute">Still active? The new plan starts the day after the current one ends, so no paid days are lost.</p>
-      ${paymentFields(true)}${submitRow('Record payment')}</form>`);
+      ${paymentFields(true)}${stripeNote()}${submitRow('Record payment')}</form>`);
     const form = modal.querySelector('form');
     form.plan.value = m.current_plan || 'monthly';
-    wirePrice(form);
-    form.addEventListener('submit', (e) => {
+    wirePrice(form, ['Record payment', 'Pay with Stripe']);
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (form.method.value === 'stripe') {
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true;
+        try {
+          await openCheckout(m.id, m.full_name, form.plan.value);
+        } catch (err) {
+          const box = form.querySelector('.error');
+          box.textContent = err.message;
+          box.classList.remove('hidden');
+          btn.disabled = false;
+        }
+        return;
+      }
       submitForm(form, `/api/members/${id}/payments`, 'POST', (d) => {
         toast(`Paid. ${d.member.full_name} is charged to ${d.member.battery_percent}% until ${formatDate(d.member.expiry_date)}`, 'success');
       });

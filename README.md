@@ -13,6 +13,7 @@ ELEC3 (Node.js) final project.
 |---|---|
 | Member registration and plans (daily ₱100, monthly ₱1,200, annual ₱12,000) | Members page → **Register member** |
 | Payment records and automatic expiry computation | Members → **Renew**, Payments page (owner) |
+| **Stripe online payments** (test or live mode): members renew in the portal, or the desk shows a checkout QR the member pays on their phone | Member portal, Members → **Renew** / **Register** |
 | Check-in by QR code with a laptop webcam or phone camera (auto check-in), member ID, or USB scanner | Check-in page |
 | Expired-member alerts (entry denied) and "expiring soon" warnings | Check-in page, Dashboard |
 | Peak-hour attendance chart (Chart.js) | Dashboard |
@@ -48,6 +49,26 @@ On the **Check-in** page, tap **Start camera** and hold the member's QR pass (pr
 - **Why HTTPS is needed:** browsers only allow web pages to use the camera on a secure `https://` address (or `localhost` while developing). Hostinger gives your domain a free SSL certificate, so open the site as `https://your-domain`. If the page is opened with plain `http://`, the scanner explains this instead of failing silently.
 - **Testing on your phone:** deploy to Hostinger and open `https://your-domain/checkin` on the phone. A local `http://192.168.x.x:3000` address will **not** work on a phone, because it is not secure. Laptops can test at `http://localhost:3000`.
 
+## Stripe payments
+
+Payments go through **Stripe Checkout** when `STRIPE_SECRET_KEY` is set. Cash, GCash at the desk, card terminal and bank transfer are still there for walk-ins.
+
+- **Test or live mode** comes from the key: `sk_test_…` is **test mode** (no real money; pay with card `4242 4242 4242 4242`, any future date, any CVC) and `sk_live_…` takes real payments. The app shows a *Test mode* badge while a test key is in use.
+- **Front desk:** in **Renew** or **Register**, the method defaults to **Stripe**. The desk gets a QR code for the Stripe checkout; the member scans it and pays on their phone (or the desk opens it on the same device). The dialog waits and closes by itself once the payment goes through.
+- **Member portal:** members tap a plan under **Renew online**, pay on Stripe's page and come back to `/member` with their battery recharged.
+- **How it is recorded:** the plan is added only after Stripe says the session is paid, from either the webhook (`checkout.session.completed`) or the return page asking Stripe directly. Each Stripe session is saved with its ID, so a payment is never recorded twice. Dates follow the same renewal rules as desk payments, and the amount is always the plan price in PHP.
+- **Without a key** Stripe is hidden and everything works as before.
+
+### Set up Stripe
+
+1. Create a Stripe account and stay in **Test mode**. Copy the secret key from **Developers → API keys** into `STRIPE_SECRET_KEY`.
+2. Add a webhook in **Developers → Webhooks**: endpoint `https://your-domain/api/stripe/webhook`, event **`checkout.session.completed`** (add `checkout.session.async_payment_succeeded` too if you turn on delayed payment methods). Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+3. Optional: set `PUBLIC_URL=https://your-domain` so Stripe's return links always use your domain.
+4. Locally, forward webhooks with the Stripe CLI: `stripe listen --forward-to localhost:3000/api/stripe/webhook` (it prints the `whsec_…` secret to use). The return page also confirms payments, so local testing works even without the webhook.
+5. When ready for real payments, switch the dashboard to live mode and replace both values with the live key and live webhook secret.
+
+Card is on by default. Other methods (for example GCash or Maya where Stripe offers them for your account) are turned on in **Settings → Payment methods**; Checkout shows them automatically.
+
 ## Member portal
 
 Members open **`/member`** (on Hostinger: `https://your-domain/member`) and log in with their **member ID** (e.g. `GYM-0001`) and a **4 to 6 digit PIN**.
@@ -75,7 +96,7 @@ npm install
 cp .env.example .env        # optional: change PINs
 npm run seed                # optional: demo members + 30 days of check-ins
 npm start                   # http://localhost:3000
-npm test                    # 66 tests
+npm test                    # 79 tests
 ```
 
 Default PINs: **owner `9999`**, **front desk `1234`**. Change them with `OWNER_PIN` and `STAFF_PIN`. Demo members log in at `/member` with PIN **`2468`**.
@@ -102,6 +123,9 @@ You need a Hostinger plan that includes **Node.js Web Apps** (Business Web Hosti
    | `APP_TZ` | `Asia/Manila` | time zone for "today", expiry and peak hours |
    | `SEED_DEMO` | `true` | fill an **empty** database with demo data (set to `false` for real use) |
    | `DB_PATH` | *(leave empty)* | defaults to `data/gym.sqlite` inside the app |
+   | `STRIPE_SECRET_KEY` | `sk_test_…` | turns on Stripe (test key = test mode, live key = real payments) |
+   | `STRIPE_WEBHOOK_SECRET` | `whsec_…` | signing secret of the webhook for `/api/stripe/webhook` |
+   | `PUBLIC_URL` | `https://your-domain` | optional; address used in Stripe's return links |
 
    Do **not** set `PORT`; Hostinger provides it.
 5. Click **Deploy**. When it finishes, open your domain and log in with the owner PIN.
@@ -122,6 +146,8 @@ src/services/membership.js  plans object, expiry + status rules
 src/services/members.js   member queries
 src/services/payments.js  record payment / renewal
 src/services/memberAuth.js  member PIN hashing, login sessions, lockout
+src/services/stripe.js    Stripe Checkout sessions and recording paid ones
+src/routes/stripe.js      Stripe config, confirm and webhook
 src/middleware/           auth (PIN roles), validation, logger, error handler
 src/routes/               REST API routes
 public/                   HTML pages, built Tailwind CSS, Chart.js, QR scanner
@@ -157,7 +183,12 @@ Staff routes need the header `x-staff-pin: <PIN>`. Member routes need `x-member-
 | GET | `/api/members/:id` | staff | details, payments, check-ins |
 | PUT | `/api/members/:id` | staff | edit info |
 | DELETE | `/api/members/:id` | owner | delete with history |
-| POST | `/api/members/:id/payments` | staff | renew `{ plan, amount?, method? }` |
+| POST | `/api/members/:id/payments` | staff | renew at the desk `{ plan, amount?, method? }` |
+| POST | `/api/members/:id/checkout` | staff | Stripe Checkout `{ plan }` → `{ url, session_id, qr }` |
+| POST | `/api/member/checkout` | member | Stripe Checkout for own renewal `{ plan }` → `{ url, session_id }` |
+| GET | `/api/stripe/config` | public | `{ enabled, mode }` (`test` or `live`) |
+| GET | `/api/stripe/confirm?session_id=` | public | checks the session with Stripe; records it once if paid |
+| POST | `/api/stripe/webhook` | Stripe | signed webhook; records paid Checkout Sessions |
 | POST | `/api/members/:id/pin` | staff | set or reset member PIN `{ member_pin? }` |
 | GET | `/api/payments?from=&to=` | owner | payment report with totals |
 | POST | `/api/checkins` | staff | `{ code, method }` → 201 ok, 200 duplicate, 403 expired, 404 unknown |
@@ -171,7 +202,7 @@ Staff routes need the header `x-staff-pin: <PIN>`. Member routes need `x-member-
 - **Date computations:** `src/utils/dates.js`, `computeExpiry`, `computeRenewalStart`, `getStatus`
 - **Conditionals:** status rules, check-in allow/deny/duplicate, role checks
 - **Objects:** `PLANS`, member/status objects, `reduce` into totals by plan
-- **npm packages:** express, sql.js, qrcode, dotenv, jest, supertest, tailwindcss
+- **npm packages:** express, sql.js, qrcode, dotenv, stripe, jest, supertest, tailwindcss
 - **REST API:** `src/routes/*`
 - **Middleware:** `identify`, `requireRole`, `requireMember`, `validateBody`, `requestLogger`, `securityHeaders`, `errorHandler`
 

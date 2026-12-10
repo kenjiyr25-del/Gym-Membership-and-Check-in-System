@@ -28,8 +28,11 @@ function errorHandler(err, _req, res, _next) {
     return res.status(400).json({ error: 'Request body is not valid JSON' });
   }
   const status = err.status || 500;
-  if (status >= 500) console.error(err);
-  return res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server' : err.message });
+  // Errors made with httpError() carry a status and a message meant for the user.
+  // Anything else is unexpected: log it and hide the details.
+  const expected = Boolean(err.status);
+  if (!expected) console.error(err);
+  return res.status(status).json({ error: expected ? err.message : 'Something went wrong on the server' });
 }
 
 function httpError(status, message) {

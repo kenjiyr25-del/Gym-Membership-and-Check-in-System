@@ -10,6 +10,7 @@ const {
   PIN_PATTERN, hashPin, generatePin, setMemberPin,
 } = require('../services/memberAuth');
 const { ctx } = require('./context');
+const { startCheckout } = require('./stripe');
 
 const router = express.Router();
 const PLAN_CODES = Object.keys(PLANS);
@@ -134,5 +135,19 @@ router.post('/:id/payments', requireRole('staff'), validateBody(paymentFields), 
   const payment = recordPayment(db, member.id, req.valid, now);
   res.status(201).json({ payment, member: getMemberById(db, member.id, today) });
 });
+
+// POST /api/members/:id/checkout  { plan }  -> Stripe Checkout link + QR code.
+// The member scans the QR and pays on their own phone, or the desk opens the link.
+router.post(
+  '/:id/checkout',
+  requireRole('staff'),
+  validateBody({ plan: paymentFields.plan }),
+  wrap(async (req, res) => {
+    const member = loadMember(req);
+    const checkout = await startCheckout(req, member.id, req.valid.plan, { successPath: '/member', cancelPath: '/member' });
+    const qr = await QRCode.toDataURL(checkout.url, { width: 360, margin: 2 });
+    res.status(201).json({ ...checkout, qr });
+  }),
+);
 
 module.exports = router;

@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS payments (
   start_date  TEXT NOT NULL,
   expiry_date TEXT NOT NULL,
   paid_at     TEXT NOT NULL,
-  paid_date   TEXT NOT NULL
+  paid_date   TEXT NOT NULL,
+  stripe_session_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS checkins (
@@ -69,6 +70,12 @@ async function createDatabase(filePath = ':memory:') {
   // Upgrade databases made before the member portal: add the PIN hash column.
   const memberCols = raw.exec('PRAGMA table_info(members)')[0].values.map((r) => r[1]);
   if (!memberCols.includes('pin_hash')) raw.run('ALTER TABLE members ADD COLUMN pin_hash TEXT');
+
+  // Upgrade databases made before Stripe: remember which Checkout Session paid for each plan,
+  // so a Stripe payment is never recorded twice.
+  const paymentCols = raw.exec('PRAGMA table_info(payments)')[0].values.map((r) => r[1]);
+  if (!paymentCols.includes('stripe_session_id')) raw.run('ALTER TABLE payments ADD COLUMN stripe_session_id TEXT');
+  raw.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_stripe ON payments(stripe_session_id)');
 
   let txDepth = 0;
 
