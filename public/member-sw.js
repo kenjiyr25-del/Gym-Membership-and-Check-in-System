@@ -5,7 +5,7 @@
 //
 // To force every phone to refresh its saved files after you change member.html, app.js or app.css,
 // change VERSION (for example to chargeup-member-v2).
-const VERSION = 'chargeup-member-v1';
+const VERSION = 'chargeup-member-v3';
 const FONTS = 'chargeup-fonts';
 const SHELL = [
   '/member',

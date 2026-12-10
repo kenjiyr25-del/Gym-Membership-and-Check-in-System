@@ -326,44 +326,50 @@
     renderInstall();
   }
 
-  // Full-screen card, like a phone wallet pass: the whole card plus a big QR the front desk camera
-  // can read easily. The phone screen is kept awake while it is open.
+  // Full screen: the same card, as large as the screen allows. Tapping its QR hides the card and
+  // shows only the QR, maximized, for the front desk camera. The screen is kept awake while open.
   function openCard(d) {
     const wrap = document.createElement('div');
-    wrap.className = 'fixed inset-0 z-40 flex flex-col items-center gap-4 overflow-y-auto bg-ink p-4 text-center';
+    wrap.className = 'passview';
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-modal', 'true');
     wrap.setAttribute('aria-label', 'Your member card');
     wrap.innerHTML = `
-      <div class="flex w-full items-center justify-between" style="max-width:560px">
+      <div class="passview-bar">
         <p class="label">Show this at the front desk</p>
-        <button type="button" data-close class="btn-ghost h-10 w-10" aria-label="Close">${icon('x', 18)}</button>
+        <button type="button" data-close class="btn-ghost h-10 w-10 flex-none" aria-label="Close">${icon('x', 18)}</button>
       </div>
-      <div id="cardSlot" class="w-full" style="max-width:560px"></div>
-      <div class="rounded-3xl bg-white p-4"><img src="${d.qr}" alt="Your check-in QR code" class="qr-big" /></div>
-      <p class="text-xs text-mute">The screen stays on while this is open. Hold it up to the scanner.</p>
-      <button type="button" data-close class="btn-lime px-8 py-3">Close</button>`;
+      <div class="passview-body"></div>
+      <button type="button" class="passview-qr hidden" aria-label="Back to your card"><img src="${d.qr}" alt="Your check-in QR code" /></button>
+      <p class="passview-note">Tap the QR code to enlarge it.</p>`;
 
-    // The same card, copied; its small QR button becomes plain (the big QR is right below)
     const card = document.getElementById('idcard').cloneNode(true);
     card.removeAttribute('id');
     card.style.cursor = 'default';
-    card.style.maxWidth = '560px';
-    card.style.textAlign = 'left';
+    const body = wrap.querySelector('.passview-body');
+    body.appendChild(card);
     const small = card.querySelector('.idcard-qr');
-    const plain = document.createElement('div');
-    plain.className = small.className;
-    plain.innerHTML = small.innerHTML;
-    plain.style.cursor = 'default';
-    small.replaceWith(plain);
-    wrap.querySelector('#cardSlot').appendChild(card);
+    small.removeAttribute('id');
+    small.setAttribute('aria-label', 'Enlarge the QR code');
+    const big = wrap.querySelector('.passview-qr');
+    const showQr = (on) => {
+      body.classList.toggle('hidden', on);
+      big.classList.toggle('hidden', !on);
+      wrap.querySelector('.passview-note').textContent = on ? 'Tap the QR code to go back to your card.' : 'Tap the QR code to enlarge it.';
+      (on ? big : small).focus();
+    };
+    small.addEventListener('click', () => showQr(true));
+    big.addEventListener('click', () => showQr(false));
 
     let lock = null;
     let closed = false;
     if (navigator.wakeLock) {
       navigator.wakeLock.request('screen').then((l) => { lock = l; if (closed) l.release().catch(() => {}); }).catch(() => {});
     }
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (big.classList.contains('hidden')) close(); else showQr(false);
+    };
     function close() {
       closed = true;
       if (lock) lock.release().catch(() => {});
