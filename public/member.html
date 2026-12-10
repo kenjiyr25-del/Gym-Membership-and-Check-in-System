@@ -10,22 +10,21 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/app.js"></script>
-  <style>@media print { .no-print { display: none !important } body { background: #fff } }</style>
 </head>
-<body class="min-h-screen pb-12">
-  <header class="no-print mx-auto flex max-w-6xl items-center gap-3 px-4 pt-5 sm:px-8 sm:pt-7">
+<body class="portal min-h-screen pb-12">
+  <header class="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 pt-5 sm:px-8 sm:pt-7">
     <a href="/member" class="display flex items-center gap-2.5 text-2xl sm:text-[30px]">
       <span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>ChargeUp
     </a>
     <span class="rounded-full border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-mute">Member</span>
     <button id="logoutBtn" class="btn-ghost ml-auto hidden h-10 w-10" title="Log out"></button>
   </header>
-  <main id="app" class="mx-auto max-w-6xl px-4 pt-6 sm:px-8"></main>
+  <main id="app" class="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-8"></main>
 
 <script>
 (function () {
   const {
-    escapeHtml, formatDate, formatDateTime, longDate, peso, planName, battery, batteryColor, icon, plates, toast,
+    escapeHtml, formatDate, formatDateTime, formatTime, longDate, peso, planName, battery, batteryColor, icon, plates, toast,
   } = Gym;
   const app = document.getElementById('app');
   const logoutBtn = document.getElementById('logoutBtn');
@@ -61,8 +60,8 @@
     logoutBtn.classList.add('hidden');
     const params = new URLSearchParams(location.search);
     app.innerHTML = `
-      <div class="mx-auto max-w-md">
-        <div class="relative h-48 overflow-hidden rounded-t-[30px] bg-lime p-7 text-ink">
+      <div class="portal-login mx-auto max-w-md">
+        <div class="login-banner relative h-48 overflow-hidden rounded-t-[30px] bg-lime p-7 text-ink">
           <div class="hidden sm:block"><div class="absolute right-5 top-0 h-full w-[160px]">${plates(160, 192)}</div></div>
           <p class="relative text-[11px] font-extrabold tracking-[0.12em]">CHARGEUP GYM</p>
           <h1 class="display relative mt-2 text-6xl leading-[0.9]">Member<br>login</h1>
@@ -144,89 +143,118 @@
     logoutBtn.classList.remove('hidden');
 
     app.innerHTML = `
-      <p class="font-mono text-sm text-mute">${escapeHtml(longDate(d.today))}</p>
-      <h1 class="display mt-1 text-5xl sm:text-6xl">Hi, ${escapeHtml(firstName)}</h1>
+      <div class="portal-head">
+        <p class="font-mono text-sm text-mute">${escapeHtml(longDate(d.today))}</p>
+        <h1 class="portal-hello display mt-1 text-5xl sm:text-6xl">Hi, ${escapeHtml(firstName)}</h1>
+      </div>
 
-      <div class="mt-5 grid gap-5 lg:grid-cols-[380px_1fr]">
-        <section>
-          <div id="pass" class="rounded-[30px] p-6 ${expired ? 'border border-danger/40 bg-panel text-paper' : 'bg-lime text-ink'}">
-            <div class="flex items-center justify-between"><span class="display text-2xl">ChargeUp</span>
-              <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span></div>
-            <div class="mx-auto my-5 h-52 w-52 rounded-3xl bg-white p-4"><img src="${d.qr}" alt="Your check-in QR code" class="h-full w-full" /></div>
-            <p class="display text-4xl leading-none">${escapeHtml(m.full_name)}</p>
-            <p class="mt-1 font-mono text-sm ${expired ? 'text-mute' : 'text-lime-deep'}">${escapeHtml(m.member_code)} · ${planName(m.current_plan).toUpperCase()}</p>
+      <div class="portal-grid mt-5 grid gap-5 lg:grid-cols-[420px_1fr]">
+        <section class="portal-me">
+          <div class="idcard ${expired ? 'is-off' : ''}">
+            <span class="idcard-mark">${Gym.logoMark(220)}</span>
+            <div class="idcard-top">
+              <div><p class="display idcard-brand">ChargeUp</p><p class="idcard-kicker">Digital member card</p></div>
+              <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span>
+            </div>
+            <div class="idcard-main">
+              <div class="min-w-0">
+                <p class="display idcard-name">${escapeHtml(m.full_name)}</p>
+                <p class="idcard-code">${escapeHtml(m.member_code)}</p>
+                <dl class="idcard-facts">
+                  <div><dt>Plan</dt><dd>${planName(m.current_plan)}</dd></div>
+                  <div><dt>Valid until</dt><dd>${formatDate(m.expiry_date)}</dd></div>
+                </dl>
+              </div>
+              <button type="button" id="qrBtn" class="idcard-qr" aria-label="Show a bigger QR code"><img src="${d.qr}" alt="Your check-in QR code" /></button>
+            </div>
           </div>
-          <p class="no-print mt-3 text-center text-xs text-mute">Show this QR code at the front desk to check in.</p>
-          <div class="no-print mt-4 grid grid-cols-2 gap-2">
-            <button id="printBtn" class="btn-ghost py-3.5">Print pass</button>
-            <button id="pinBtn" class="btn-ghost py-3.5">Change PIN</button>
-          </div>
-        </section>
+          <p class="text-center text-xs text-mute">Tap the QR code to make it bigger at the front desk.</p>
+          <button id="pinBtn" class="btn-ghost w-full py-3">Change PIN</button>
 
-        <section class="no-print space-y-5">
-          <div class="card p-6 sm:p-7">
+          <div class="portal-battery card p-6">
             <p class="label">Membership battery</p>
-            <div class="mt-4 flex flex-wrap items-center gap-5">
-              ${battery(m.battery_percent, m.battery_level, { width: 170, height: 66, label: true })}
-              <div>
-                <p class="display text-4xl leading-none sm:text-5xl" style="color:${color}">${daysBig(m)}</p>
-                <p class="mt-1 text-sm text-mute">${m.status === 'none' ? 'No paid plan yet' : `${planName(m.current_plan)} plan · ${formatDate(m.current_start)} → ${formatDate(m.expiry_date)}`}</p>
+            <div class="mt-3 flex items-center gap-4">
+              ${battery(m.battery_percent, m.battery_level, { width: 128, height: 50, label: true })}
+              <div class="min-w-0">
+                <p class="display text-3xl leading-none" style="color:${color}">${daysBig(m)}</p>
+                <p class="mt-1 text-sm text-mute">${m.status === 'none' ? 'No paid plan yet' : `Started ${formatDate(m.current_start)}`}</p>
               </div>
             </div>
-            <div class="mt-5 flex items-start gap-3 rounded-2xl p-4 ${m.battery_level === 'full' ? 'bg-lime/10' : m.battery_level === 'low' ? 'bg-amber-soft' : 'bg-danger-soft'}">
+            <div class="mt-4 flex items-start gap-3 rounded-2xl p-3 ${m.battery_level === 'full' ? 'bg-lime/10' : m.battery_level === 'low' ? 'bg-amber-soft' : 'bg-danger-soft'}">
               <span style="color:${color}">${icon(m.battery_level === 'full' ? 'check' : 'alert', 20, 2.4)}</span>
               <div><p class="font-bold" style="color:${color}">${title}</p><p class="mt-0.5 text-sm text-paper/80">${note}</p></div>
             </div>
           </div>
+        </section>
 
-          ${stripe.enabled ? `<div class="card p-6 sm:p-7">
+        <section class="portal-activity">
+          <div class="portal-visits card p-5">
+            <div class="grid grid-cols-3 gap-4">
+              <div><p class="label">This month</p><p class="display mt-1 text-3xl">${d.visits.this_month}</p><p class="text-xs text-mute">visits</p></div>
+              <div><p class="label">All time</p><p class="display mt-1 text-3xl">${d.visits.total}</p><p class="text-xs text-mute">visits</p></div>
+              <div><p class="label">Last visit</p><p class="display mt-1 text-3xl">${m.last_checkin ? escapeHtml(formatDateTime(m.last_checkin).split(',')[0]) : '—'}</p><p class="text-xs text-mute">${m.last_checkin ? escapeHtml(formatTime(m.last_checkin)) : 'not yet'}</p></div>
+            </div>
+            <div class="portal-strip">
+              <p class="label mb-2">Last 4 weeks</p>
+              ${visitStrip(d.checkins, d.today)}
+            </div>
+          </div>
+
+          ${stripe.enabled ? `<div class="portal-renew card p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="display text-3xl">Renew online</h2>
+              <h2 class="display text-2xl">Renew online</h2>
               ${stripe.mode === 'test' ? '<span class="tag border border-lime/40 text-lime">Test mode</span>' : ''}
             </div>
             <p class="mt-1 text-sm text-mute">${m.status === 'active' || m.status === 'expiring' ? 'Your new plan starts the day after your current one ends, so no paid days are lost.' : 'Your new plan starts today.'} Secure payment by Stripe.</p>
-            <div class="mt-4 grid gap-2 sm:grid-cols-3">${plans.map((p) => `
-              <button data-plan="${escapeHtml(p.code)}" class="${p.code === (m.current_plan || 'monthly') ? 'btn-lime' : 'btn-ghost'} flex-col py-3.5">
-                <span class="font-bold">${escapeHtml(p.name)}</span><span class="display text-2xl">${peso(p.price)}</span></button>`).join('')}</div>
+            <div class="mt-3 grid grid-cols-3 gap-2">${plans.map((p) => `
+              <button data-plan="${escapeHtml(p.code)}" class="${p.code === (m.current_plan || 'monthly') ? 'btn-lime' : 'btn-ghost'} flex-col gap-0 rounded-2xl py-2">
+                <span class="text-sm font-bold">${escapeHtml(p.name)}</span><span class="display text-xl">${peso(p.price)}</span></button>`).join('')}</div>
             <p class="pay-error mt-3 hidden rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger"></p>
-            ${stripe.mode === 'test' ? '<p class="mt-3 text-xs text-mute">Test mode: no real money is charged. Pay with card 4242 4242 4242 4242, any future date and any CVC.</p>' : ''}
+            ${stripe.mode === 'test' ? '<p class="mt-2 text-xs text-mute">Test mode: no real money is charged. Use card 4242 4242 4242 4242, any future date and any CVC.</p>' : ''}
           </div>` : ''}
 
-          <div class="grid grid-cols-3 gap-3">
-            <div class="card p-5"><p class="label">This month</p><p class="display mt-2 text-4xl">${d.visits.this_month}</p><p class="text-xs text-mute">visits</p></div>
-            <div class="card p-5"><p class="label">All time</p><p class="display mt-2 text-4xl">${d.visits.total}</p><p class="text-xs text-mute">visits</p></div>
-            <div class="card p-5"><p class="label">Last visit</p><p class="display mt-2 text-2xl leading-tight sm:text-3xl">${m.last_checkin ? escapeHtml(formatDateTime(m.last_checkin).split(',')[0]) : '—'}</p><p class="text-xs text-mute">${m.last_checkin ? escapeHtml(formatDateTime(m.last_checkin).split(', ').slice(1).join(', ')) : 'no visits yet'}</p></div>
-          </div>
-
-          <div class="card p-6 sm:p-7">
-            <div class="flex items-center justify-between"><p class="label">Last 4 weeks</p><p class="text-xs text-mute"><span class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-lime"></span>checked in</p></div>
-            <div class="mt-4">${visitStrip(d.checkins, d.today)}</div>
-          </div>
-
-          <div class="card p-6 sm:p-7">
-            <h2 class="display text-3xl">Check-in history</h2>
-            <div class="mt-3 max-h-80 overflow-y-auto">${d.checkins.map((c) => `
-              <div class="row-line flex items-center justify-between py-3">
-                <span class="font-semibold">${escapeHtml(formatDateTime(c.checked_in_at))}</span>
-                <span class="tag ${c.method === 'qr' ? 'bg-lime/15 text-lime' : 'border border-line text-mute'}">${escapeHtml(c.method)}</span>
-              </div>`).join('') || '<p class="py-3 text-mute">No check-ins yet.</p>'}</div>
-          </div>
-
-          <div class="card p-6 sm:p-7">
-            <h2 class="display text-3xl">Payments</h2>
-            <div class="mt-3">${d.payments.map((p) => `
-              <div class="row-line flex items-center justify-between gap-4 py-3">
-                <div><p class="font-semibold">${planName(p.plan)} plan</p>
-                  <p class="text-sm text-mute">${formatDate(p.start_date)} → ${formatDate(p.expiry_date)}</p></div>
-                <div class="text-right"><p class="display text-2xl">${peso(p.amount)}</p>
-                  <p class="text-xs uppercase tracking-wide text-mute">${escapeHtml(p.method)} · paid ${formatDate(p.paid_at.slice(0, 10))}</p></div>
-              </div>`).join('') || '<p class="py-3 text-mute">No payments yet.</p>'}</div>
+          <div class="portal-lists grid gap-5 md:grid-cols-2">
+            <div class="portal-list card p-5">
+              <h2 class="display text-2xl">Check-in history</h2>
+              <div class="portal-scroll mt-3 max-h-80 overflow-y-auto">${d.checkins.map((c) => `
+                <div class="row-line flex items-center justify-between gap-3 py-3">
+                  <span class="text-sm font-semibold">${escapeHtml(formatDateTime(c.checked_in_at))}</span>
+                  <span class="tag ${c.method === 'qr' ? 'bg-lime/15 text-lime' : 'border border-line text-mute'}">${escapeHtml(c.method)}</span>
+                </div>`).join('') || '<p class="py-3 text-mute">No check-ins yet.</p>'}</div>
+            </div>
+            <div class="portal-list card p-5">
+              <h2 class="display text-2xl">Payments</h2>
+              <div class="portal-scroll mt-3 max-h-80 overflow-y-auto">${d.payments.map((p) => `
+                <div class="row-line flex items-center justify-between gap-3 py-3">
+                  <div><p class="text-sm font-semibold">${planName(p.plan)} plan</p>
+                    <p class="text-xs text-mute">${formatDate(p.start_date)} → ${formatDate(p.expiry_date)}</p></div>
+                  <div class="text-right"><p class="display text-xl">${peso(p.amount)}</p>
+                    <p class="text-xs uppercase tracking-wide text-mute">${escapeHtml(p.method)}</p></div>
+                </div>`).join('') || '<p class="py-3 text-mute">No payments yet.</p>'}</div>
+            </div>
           </div>
         </section>
       </div>`;
-    document.getElementById('printBtn').addEventListener('click', () => window.print());
+    document.getElementById('qrBtn').addEventListener('click', () => openQr(d.qr, m));
     document.getElementById('pinBtn').addEventListener('click', openChangePin);
     app.querySelectorAll('[data-plan]').forEach((btn) => btn.addEventListener('click', () => payOnline(btn)));
+  }
+
+  // Full-screen QR so the front desk camera can read it easily
+  function openQr(qr, m) {
+    const wrap = document.createElement('div');
+    wrap.className = 'fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black/90 p-6 text-center';
+    wrap.innerHTML = `
+      <img src="${qr}" alt="Your check-in QR code" class="qr-big rounded-3xl bg-white p-4" />
+      <p class="display text-3xl">${escapeHtml(m.full_name)}</p>
+      <p class="font-mono text-mute">${escapeHtml(m.member_code)}</p>
+      <button type="button" class="btn-lime px-8 py-3">Close</button>`;
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    function close() { wrap.remove(); document.removeEventListener('keydown', onKey); }
+    wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('button')) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(wrap);
+    wrap.querySelector('button').focus();
   }
 
   // Sends the member to Stripe's checkout page; Stripe brings them back to /member?paid=...

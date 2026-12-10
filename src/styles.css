@@ -56,3 +56,184 @@
     scrollbar-width: thin; scrollbar-color: #3A3E46 transparent;
   }
 }
+
+/* Check-in: camera, ID box and today's list on one screen on laptops and desktops.
+   Only the lists scroll. Phones and very short windows keep the normal scrolling page. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  body.fit { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: 20px; }
+  .fit .fit-main { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .fit .checkin-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .fit .checkin-scan, .fit .checkin-side { display: flex; flex-direction: column; min-height: 0; }
+  .fit .checkin-scan > *, .fit .checkin-side > * { flex: none; }
+  .fit .checkin-scan > .checkin-camera { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  /* the camera stays square and shrinks to the space that is left */
+  .fit .viewbox { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+  /* the dark box fills the card evenly; the picture and frame inside it stay square */
+  .fit #viewfinder { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
+  .fit #reader, .fit #live {
+    position: absolute !important; top: 0; bottom: 0; right: auto;
+    left: calc(50% - min(100cqw, 100cqh) / 2); width: min(100cqw, 100cqh) !important; height: 100%;
+  }
+  .fit .checkin-side > #result { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 20px; }
+  .fit .checkin-side > .checkin-today { display: flex; flex: 1 1 0; flex-direction: column; min-height: 170px; }
+  .fit #todayList {
+    flex: 1; min-height: 0; max-height: none; overflow-y: auto;
+    margin-right: -14px; padding-right: 14px;
+    scrollbar-width: thin; scrollbar-color: #3A3E46 transparent;
+  }
+  /* short window: drop the extra wording inside the camera box */
+  @container (max-height: 340px) {
+    #idle { gap: 10px; padding: 12px; }
+    #idleIcon, #idleText:not(.text-danger) { display: none; }
+  }
+}
+/* shorter laptop screens: tighter heading so the camera gets more room */
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 800px) {
+  .fit .fit-main { padding-top: 10px; }
+  .fit .fit-main > h1 { font-size: 40px; line-height: 1; }
+  .fit .checkin-grid { margin-top: 12px; }
+  .fit .checkin-scan > * + * { margin-top: 12px; }
+}
+/* compact result card so today's list stays visible under it: icon beside the title */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .fit #result:not(.hidden) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-content: start; }
+  .fit #result > * { grid-column: 1 / -1; }
+  .fit #result > :first-child { grid-column: 1; width: 48px; height: 48px; align-self: center; }
+  .fit #result > :first-child svg { width: 26px; height: 26px; }
+  .fit #result > h2 { grid-column: 2; align-self: center; margin-top: 0; font-size: 36px; }
+  .fit #result > h2 + p { font-size: 14px; }
+  .fit #result > div + div { margin-top: 10px; }
+  .fit #result > div.border-t { padding-top: 10px; }
+  .fit #result > div:not(:first-child) { margin-top: 10px; }
+  .fit #result > a { margin-top: 10px; padding-top: 10px; padding-bottom: 10px; }
+}
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 800px) {
+  .fit .checkin-side > * + * { margin-top: 12px; }
+  .fit .checkin-side > .checkin-today { min-height: 140px; padding: 16px 24px; }
+  .fit #result > div:not(:first-child):not(.border-t) { padding-top: 6px; padding-bottom: 6px; }
+}
+@media (min-width: 1024px) and (min-height: 600px) {
+  @container (max-height: 340px) { #live > p { display: none; } }
+}
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 700px) {
+  .fit .fit-main > h1 + p { display: none; }
+}
+
+/* line up both columns: same top edge, and today's list ends level with the ID box */
+.checkin-side > #result.hidden + .checkin-today { margin-top: 0; }
+@media (min-width: 1024px) and (min-height: 600px) {
+  .fit .checkin-scan > .checkin-hint { margin-top: 8px; height: 16px; line-height: 16px; white-space: nowrap; }
+  .fit .checkin-side { padding-bottom: 24px; } /* = hint margin + hint height */
+}
+
+/* Members and Payments: the page stays still; only the table scrolls, under fixed column titles */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .fit .fit-table { display: flex; flex: 1; flex-direction: column; min-height: 220px; }
+  .fit .fit-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3E46 transparent; }
+  .fit .fit-head { position: sticky; top: 0; z-index: 1; background: #1F2126; }
+}
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 800px) {
+  .fit .fit-main > div > h1 { font-size: 40px; line-height: 1; }
+  .fit .fit-main > #filter, .fit .fit-main > #totals, .fit .fit-main > .fit-table, .fit .fit-main > h1 + div { margin-top: 12px; }
+  .fit #totals > div { padding: 12px 20px; }
+}
+
+/* member login card fits laptop screens */
+@media screen and (min-width: 640px) and (max-height: 850px) {
+  .portal > #app > .portal-login { margin-top: -12px; }
+  .portal .login-banner { height: 128px; padding: 18px 28px; }
+  .portal .login-banner h1 { font-size: 40px; }
+  .portal .login-banner svg { height: 128px; width: auto; }
+  .portal #loginForm { padding: 18px 28px; }
+  .portal #loginForm input { padding-top: 8px; padding-bottom: 8px; margin-top: 4px; }
+  .portal #loginForm label[for="pin"] { margin-top: 10px; }
+  .portal #loginForm button { margin-top: 14px; padding-top: 11px; padding-bottom: 11px; }
+  .portal #loginForm p:last-child, .portal .portal-login > p { margin-top: 10px; }
+}
+
+/* ---------- member portal: digital card ---------- */
+.portal-me, .portal-activity { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.idcard {
+  position: relative; overflow: hidden; container-type: inline-size; flex: none;
+  width: 100%; max-width: 460px; margin: 0 auto; aspect-ratio: 1.586;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 20px; border-radius: 24px; color: #141518;
+  background: linear-gradient(135deg, #E6FF7A 0%, #D4FF3A 45%, #A6CE1C 100%);
+  box-shadow: 0 18px 40px -22px rgba(212, 255, 58, .55), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+.idcard.is-off { color: #F3F3EE; border: 1px solid rgba(255, 92, 92, .5); background: linear-gradient(135deg, #30333B, #1B1C20); box-shadow: none; }
+.idcard::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .22) 48%, transparent 58%); }
+.idcard-mark { position: absolute; right: -40px; top: -50px; opacity: .08; pointer-events: none; }
+.idcard-top, .idcard-main { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; }
+.idcard-top { align-items: flex-start; }
+.idcard-main { align-items: flex-end; }
+.idcard-brand { font-size: 7cqw; line-height: 1; }
+.idcard-kicker { margin-top: 2px; font-size: max(9px, 2.4cqw); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .65; }
+.idcard-name { font-size: 7.4cqw; line-height: 1.02; overflow-wrap: anywhere; }
+.idcard-code { margin-top: 4px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: max(12px, 3.4cqw); letter-spacing: .08em; }
+.idcard-facts { display: flex; gap: 5cqw; margin-top: 3cqw; }
+.idcard-facts dt { font-size: max(9px, 2.2cqw); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; opacity: .6; }
+.idcard-facts dd { font-size: max(11px, 3cqw); font-weight: 700; white-space: nowrap; }
+.idcard-qr { flex: none; width: 36cqw; height: 36cqw; padding: 1.8cqw; border-radius: 4cqw; background: #fff; cursor: zoom-in; }
+.idcard-qr img { display: block; width: 100%; height: 100%; }
+.idcard-qr:focus-visible { outline: 3px solid #F3F3EE; outline-offset: 2px; }
+.qr-big { width: min(80vw, 60vh, 420px); height: min(80vw, 60vh, 420px); }
+
+/* laptops and desktops: card and membership on the left, activity on the right, one screen */
+@media screen and (min-width: 1100px) and (min-height: 600px) {
+  body.portal { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: 20px; }
+  .portal > header { flex: none; padding-top: 20px; }
+  .portal > #app { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-top: 12px; }
+  .portal .portal-hello { font-size: 40px; line-height: 1.05; }
+  .portal .portal-grid { flex: 1; min-height: 0; margin-top: 14px; grid-template-rows: minmax(0, 1fr); }
+  .portal .portal-me, .portal .portal-activity { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .portal .portal-me > * { flex: none; }
+  .portal .portal-me > .portal-battery { flex: 1 0 auto; }
+  .portal .portal-visits { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+  .portal .portal-renew { flex: none; }
+  .portal .portal-lists { flex: 1; min-height: 170px; grid-template-rows: minmax(0, 1fr); }
+  .portal .portal-list { display: flex; flex-direction: column; min-height: 0; }
+  .portal .portal-scroll {
+    flex: 1; min-height: 0; max-height: none;
+    margin-right: -10px; padding-right: 10px; scrollbar-width: thin; scrollbar-color: #3A3E46 transparent;
+  }
+}
+@media screen and (max-width: 1099px), screen and (max-height: 599px) {
+  .portal-strip { margin-top: 16px; }
+}
+/* shorter laptop screens */
+@media screen and (min-width: 1100px) and (min-height: 600px) and (max-height: 800px) {
+  .portal > #app { padding-top: 6px; }
+  .portal .portal-head > p { display: none; }
+  .portal .portal-grid { margin-top: 10px; }
+  .portal .portal-me, .portal .portal-activity { gap: 10px; }
+  .portal .idcard { width: auto; height: 236px; padding: 16px; }
+  .portal .portal-me > p { display: none; }
+  .portal .portal-me > #pinBtn { padding-top: 8px; padding-bottom: 8px; }
+  .portal .portal-battery { padding: 14px 18px; }
+  .portal .portal-battery > .label + div { margin-top: 6px; }
+  .portal .portal-battery > div:last-child { margin-top: 8px; padding: 8px 12px; }
+  .portal .portal-battery > div:last-child p + p { display: none; }
+  .portal .portal-visits, .portal .portal-renew { padding: 12px 18px; }
+  .portal .portal-renew > div:first-child + p, .portal .portal-renew > .pay-error ~ p { display: none; }
+}
+
+/* every scrollbar matches the dark theme */
+html { color-scheme: dark; }
+* { scrollbar-width: thin; scrollbar-color: #3A3E46 transparent; }
+@media print { html { color-scheme: light; } }
+
+/* member details on big screens: details and buttons on the left, history scrolls on the right */
+@media (min-width: 1024px) and (min-height: 600px) {
+  #modal > .modal-wide { display: flex; flex-direction: column; max-width: 960px; height: min(640px, calc(100vh - 48px)); }
+  .modal-wide #modalBody { flex: 1; min-height: 0; }
+  .modal-wide .detail-grid {
+    display: grid; height: 100%; column-gap: 28px;
+    grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "info history" "actions history";
+  }
+  .modal-wide .detail-info { grid-area: info; min-height: 0; overflow-y: auto; }
+  .modal-wide .detail-actions { grid-area: actions; max-height: 100%; overflow-y: auto; }
+  .modal-wide .detail-history { grid-area: history; min-height: 0; overflow-y: auto; border-left: 1px solid #2C2F36; padding: 0 12px 0 28px; }
+  .modal-wide .detail-history > h3:first-child { margin-top: 0; }
+  .modal-wide .detail-checkins { max-height: none; overflow: visible; }
+}

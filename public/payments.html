@@ -11,9 +11,9 @@
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/app.js"></script>
 </head>
-<body class="min-h-screen pb-28 md:pb-12">
+<body class="fit min-h-screen pb-28 md:pb-12">
   <div id="nav"></div>
-  <main class="mx-auto max-w-7xl px-4 pt-6 sm:px-8">
+  <main class="fit-main mx-auto w-full max-w-7xl px-4 pt-6 sm:px-8">
     <h1 class="display text-5xl sm:text-6xl">Payments</h1>
     <form id="filter" class="mt-5 flex flex-wrap items-end gap-3">
       <label class="block text-xs font-bold uppercase tracking-wider text-mute">From<input name="from" type="date" class="field mt-1.5 [color-scheme:dark]" /></label>
@@ -21,11 +21,13 @@
       <button class="btn-lime px-6 py-3">Show</button>
     </form>
     <section id="totals" class="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-5"></section>
-    <div class="card mt-5 overflow-hidden">
-      <div class="hidden grid-cols-[1.1fr_2fr_0.8fr_1.8fr_0.8fr_1fr] gap-4 border-b border-line px-6 py-3 text-xs font-bold uppercase tracking-wider text-mute md:grid">
+    <div class="fit-table card mt-5 overflow-hidden">
+      <div class="fit-scroll">
+      <div class="fit-head hidden grid-cols-[1.1fr_2fr_0.8fr_1.8fr_0.8fr_1fr] gap-4 border-b border-line px-6 py-3 text-xs font-bold uppercase tracking-wider text-mute md:grid">
         <span>Paid</span><span>Member</span><span>Plan</span><span>Coverage</span><span>Method</span><span class="text-right">Amount</span>
       </div>
       <div id="rows"></div>
+      </div>
     </div>
   </main>
 <script>

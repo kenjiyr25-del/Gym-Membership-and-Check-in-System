@@ -5,59 +5,136 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#141518" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <title>Print member pass · ChargeUp Gym</title>
+  <title>Print member card · ChargeUp Gym</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/app.js"></script>
-  <style>@media print { .no-print { display: none } body { background: #fff } }</style>
+  <style>
+    /* Print sheet. Card = standard ID size 85.6 x 53.98 mm. Front and back sit side by side:
+       cut on the corner marks, fold in the middle, laminate. */
+    .sheet-wrap { overflow: hidden; }
+    .sheet {
+      --w: 85.6mm; --h: 53.98mm; --m: 9mm; --b: 2mm;
+      position: relative; margin: 0 auto; width: calc(var(--w) * 2 + var(--m) * 2); height: calc(var(--h) + var(--m) * 2);
+      background: #fff; color: #141518;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    /* colour runs a little past the cut line so a slightly crooked cut shows no white edge */
+    .bleed { position: absolute; top: calc(var(--m) - var(--b)); height: calc(var(--h) + var(--b) * 2); width: calc(var(--w) + var(--b)); }
+    .bleed.front { left: calc(var(--m) - var(--b)); background: #D4FF3A; }
+    .bleed.back { left: calc(var(--m) + var(--w)); background: #141518; }
+    .face { position: absolute; top: var(--m); width: var(--w); height: var(--h); overflow: hidden; padding: 4.5mm; display: flex; flex-direction: column; justify-content: space-between; }
+    .face.front { left: var(--m); color: #141518; }
+    .face.back { left: calc(var(--m) + var(--w)); color: #F3F3EE; }
+    .mark { position: absolute; right: -8mm; top: -9mm; width: 46mm; height: 46mm; opacity: .09; }
+    .mark svg { width: 100%; height: 100%; }
+    .brand { position: relative; font-family: Anton, Impact, sans-serif; text-transform: uppercase; font-size: 6.4mm; line-height: 1; }
+    .kicker { position: relative; margin-top: .8mm; font-size: 2mm; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
+    .back .brand { color: #D4FF3A; }
+    .bottom { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 3mm; }
+    .who { min-width: 0; flex: 1; }
+    .name { font-family: Anton, Impact, sans-serif; text-transform: uppercase; font-size: 5.6mm; line-height: 1.08; overflow-wrap: break-word; }
+    .code { margin-top: 1.5mm; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 3.4mm; letter-spacing: .1em; }
+    .qr { flex: none; width: 29mm; height: 29mm; padding: 1.2mm; border-radius: 2.5mm; background: #fff; }
+    .qr img { display: block; width: 100%; height: 100%; }
+    .crop { position: absolute; background: #000; }
+    .crop.v { width: .2mm; height: 5mm; }
+    .crop.h { height: .2mm; width: 5mm; }
+    .fold { position: absolute; left: calc(var(--m) + var(--w)); height: 5mm; border-left: .3mm dashed #000; }
+    .fold-label { position: absolute; left: calc(var(--m) + var(--w) + 1.5mm); top: 1mm; font-size: 2.4mm; font-weight: 700; letter-spacing: .1em; }
+
+    @media print {
+      @page { margin: 6mm; }
+      html, body { background: #fff !important; min-height: 0 !important; }
+      main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+      .no-print { display: none !important; }
+      .sheet-wrap { overflow: visible; }
+      .sheet { zoom: 1 !important; margin: 0; break-inside: avoid; }
+    }
+  </style>
 </head>
 <body class="min-h-screen">
-  <main class="mx-auto max-w-sm px-4 py-8">
-    <a href="/card" class="display no-print flex items-center gap-2.5 text-2xl"><span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>ChargeUp</a>
-    <h1 class="display mt-6 text-6xl leading-[0.92]">Member<br>pass</h1>
-    <form id="lookup" class="no-print mt-5 flex items-center gap-2 rounded-full bg-panel p-1.5 pl-5">
-      <input name="code" placeholder="Member ID, e.g. GYM-0001" class="min-w-0 flex-1 bg-transparent font-mono uppercase text-paper placeholder-mute focus:outline-none" />
-      <button class="btn-lime h-11 px-5 text-sm">View</button>
-    </form>
+  <main class="mx-auto max-w-3xl px-4 py-8">
+    <div class="no-print">
+      <a href="/members" class="display flex items-center gap-2.5 text-2xl"><span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>ChargeUp</a>
+      <h1 class="display mt-5 text-5xl">Member card</h1>
+      <p class="mt-1 text-mute">Lifetime card. It has no expiry date: the gym checks the membership each time it is scanned.</p>
+      <form id="lookup" class="mt-4 flex max-w-md items-center gap-2 rounded-full bg-panel p-1.5 pl-5">
+        <input name="code" placeholder="Member ID, e.g. GYM-0001" class="min-w-0 flex-1 bg-transparent font-mono uppercase text-paper placeholder-mute focus:outline-none" />
+        <button class="btn-lime h-11 px-5 text-sm">View</button>
+      </form>
+    </div>
     <div id="card" class="mt-5"></div>
-    <p class="no-print mt-5 text-center text-xs text-mute">Staff print view. Members see their own pass at <a href="/member" class="text-lime">/member</a>.</p>
   </main>
 <script>
 (async function () {
-  const { escapeHtml, formatDate, planName, battery, icon } = Gym;
+  const { escapeHtml } = Gym;
   document.getElementById('logoMark').innerHTML = Gym.logoMark(34);
   const params = new URLSearchParams(location.search);
   const form = document.getElementById('lookup');
   const code = params.get('code');
   form.code.value = code || '';
   form.addEventListener('submit', (e) => { e.preventDefault(); location.search = `?code=${encodeURIComponent(form.code.value.trim())}`; });
-  // Members see their pass in the member portal; this page is the staff print view.
+  // Members use their digital card in the member portal; this page is for staff printing.
   if (!Gym.Auth.pin) { location.replace(`/member${code ? `?code=${encodeURIComponent(code)}` : ''}`); return; }
   if (!code) return;
 
   const el = document.getElementById('card');
   const res = await Gym.api(`/api/card/${encodeURIComponent(code)}`, { allowError: true, noLoginPrompt: true });
-  if (res.status === 404) { el.innerHTML = '<div class="card p-6 text-center"><p class="display text-3xl">Not found</p><p class="mt-1 text-mute">Check the member ID and try again.</p></div>'; return; }
+  if (res.status === 404) { el.innerHTML = '<div class="card no-print p-6 text-center"><p class="display text-3xl">Not found</p><p class="mt-1 text-mute">Check the member ID and try again.</p></div>'; return; }
   if (!res.ok) { Gym.showLogin(); return; }
   const m = res.data;
-  const statusText = { active: 'Active', expiring: 'Expiring', expired: 'Expired', none: 'No plan' }[m.status];
-  const big = m.status === 'expired' || m.status === 'none' ? '0 days left' : (m.days_left === 0 ? 'Last day' : `${m.days_left} day${m.days_left === 1 ? '' : 's'} left`);
-  const small = m.status === 'none' ? 'No paid plan yet' : m.status === 'expired' ? `Expired ${formatDate(m.expiry_date)} · please renew` : `${planName(m.current_plan)} · ends ${formatDate(m.expiry_date)}`;
-  const expired = m.status === 'expired' || m.status === 'none';
+
+  // Same content on both sides; only the colours differ.
+  const face = (side) => `
+    <div class="face ${side}">
+      <span class="mark">${Gym.logoMark(200)}</span>
+      <div><p class="brand">ChargeUp</p><p class="kicker">Member card</p></div>
+      <div class="bottom">
+        <div class="who"><p class="name">${escapeHtml(m.full_name)}</p><p class="code">${escapeHtml(m.member_code)}</p></div>
+        <div class="qr"><img src="${m.qr}" alt="Member QR code" /></div>
+      </div>
+    </div>`;
+  const crop = (cls, style) => `<i class="crop ${cls}" style="${style}"></i>`;
+  const xs = ['var(--m)', 'calc(var(--m) + var(--w) * 2 - .2mm)'];
+  const ys = ['var(--m)', 'calc(var(--m) + var(--h) - .2mm)'];
+  const marks = xs.map((x) => crop('v', `left:${x};top:1.5mm`) + crop('v', `left:${x};bottom:1.5mm`)).join('')
+    + ys.map((y) => crop('h', `top:${y};left:1.5mm`) + crop('h', `top:${y};right:1.5mm`)).join('');
+
   el.innerHTML = `
-    <div class="rounded-[30px] p-6 ${expired ? 'border border-danger/40 bg-panel text-paper' : 'bg-lime text-ink'}">
-      <div class="flex items-center justify-between"><span class="display text-2xl">ChargeUp</span>
-        <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span></div>
-      <div class="mx-auto my-5 h-52 w-52 rounded-3xl bg-white p-4"><img src="${m.qr}" alt="Member QR code" class="h-full w-full" /></div>
-      <p class="display text-4xl leading-none">${escapeHtml(m.full_name)}</p>
-      <p class="mt-1 font-mono text-sm ${expired ? 'text-mute' : 'text-lime-deep'}">${escapeHtml(m.member_code)}</p>
-      <div class="mt-5 flex items-center gap-4 border-t pt-4 ${expired ? 'border-line' : 'border-lime-dark'}">
-        ${battery(m.battery_percent, m.battery_level, { width: 120, height: 44, label: true, onLime: !expired })}
-        <div><p class="display text-2xl leading-none ${expired ? 'text-danger' : ''}">${big}</p><p class="mt-1 text-sm font-semibold ${expired ? 'text-mute' : ''}">${small}</p></div>
+    <div class="sheet-wrap">
+      <div class="sheet" id="sheet">
+        <div class="bleed front"></div><div class="bleed back"></div>
+        ${face('front')}${face('back')}
+        ${marks}
+        <i class="fold" style="top:1.5mm"></i><i class="fold" style="bottom:1.5mm"></i><span class="fold-label">FOLD</span>
       </div>
     </div>
-    <button onclick="window.print()" class="btn-ghost no-print mt-4 w-full py-3.5">Print pass</button>`;
+    <div class="no-print">
+      <button id="printBtn" class="btn-lime mt-4 w-full py-3.5">Print card</button>
+      <ol class="mt-4 list-decimal space-y-1 pl-5 text-sm text-mute">
+        <li>Print at <b class="text-paper">100% / Actual size</b> (not "Fit to page"). Thick paper works best.</li>
+        <li>Cut straight along the small black corner marks.</li>
+        <li>Fold on the dashed FOLD line, green and dark sides facing out.</li>
+        <li>Laminate.</li>
+      </ol>
+    </div>`;
+
+  // Long names: shrink until they fit in two lines
+  await (document.fonts ? document.fonts.ready : Promise.resolve());
+  el.querySelectorAll('.name').forEach((n) => {
+    let size = 5.6;
+    while (size > 3 && (n.offsetHeight > size * 3.78 * 2.4 || n.scrollWidth > n.clientWidth)) { size -= 0.3; n.style.fontSize = `${size}mm`; }
+  });
+
+  // Shrink the preview on small screens (printing is always full size)
+  const sheet = document.getElementById('sheet');
+  const fit = () => { sheet.style.zoom = ''; sheet.style.zoom = Math.min(1, sheet.parentElement.clientWidth / sheet.offsetWidth); };
+  fit();
+  window.addEventListener('resize', fit);
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
 }());
 </script>
 </body>

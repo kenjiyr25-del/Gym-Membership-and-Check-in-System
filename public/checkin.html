@@ -23,15 +23,16 @@
     .pop { animation: pop .18s ease-out; }
   </style>
 </head>
-<body class="min-h-screen pb-28 md:pb-12">
+<body class="fit min-h-screen pb-28 md:pb-12">
   <div id="nav"></div>
-  <main class="mx-auto max-w-6xl px-4 pt-6 sm:px-8">
+  <main class="fit-main mx-auto w-full max-w-6xl px-4 pt-6 sm:px-8">
     <h1 class="display text-5xl sm:text-6xl">Check-in</h1>
     <p class="mt-1 text-mute">Point the camera at a member's QR pass, or type their member ID.</p>
 
-    <div class="mt-6 grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
-      <div class="space-y-5">
-        <section class="card overflow-hidden p-3 sm:p-4">
+    <div class="checkin-grid mt-6 grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
+      <div class="checkin-scan space-y-5">
+        <section class="checkin-camera card overflow-hidden p-3 sm:p-4">
+          <div class="viewbox">
           <div id="viewfinder" class="relative mx-auto aspect-square w-full max-w-[560px] overflow-hidden rounded-[22px] bg-ink">
             <div id="reader" class="absolute inset-0"></div>
             <!-- idle screen -->
@@ -55,6 +56,7 @@
             <!-- flash after a scan -->
             <div id="flash" class="pointer-events-none absolute inset-0 hidden flex-col items-center justify-center gap-2 p-6 text-center"></div>
           </div>
+          </div>
           <div id="controls" class="mt-3 hidden flex-wrap items-center gap-2">
             <label class="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-raised px-4 py-2.5 text-sm">
               <span class="text-mute" id="camIcon"></span>
@@ -66,8 +68,6 @@
           </div>
         </section>
 
-        <div id="result" class="hidden"></div>
-
         <form id="checkinForm" class="flex items-center gap-2 rounded-full bg-panel p-2 pl-6">
           <label for="code" class="sr-only">Member ID</label>
           <input id="code" name="code" autocomplete="off" required enterkeyhint="go"
@@ -75,12 +75,15 @@
             placeholder="Type ID: GYM-0001" />
           <button class="btn-lime h-12 w-14 sm:h-14 sm:w-auto sm:px-7" aria-label="Check in"><span class="hidden sm:inline">Check in</span><span class="sm:hidden">→</span></button>
         </form>
-        <p class="-mt-3 px-6 text-xs text-mute">A USB barcode scanner that types into this box also works.</p>
+        <p class="checkin-hint -mt-3 px-6 text-xs text-mute">A USB barcode scanner that types into this box also works.</p>
       </div>
 
-      <div class="card p-6">
+      <div class="checkin-side space-y-5">
+      <div id="result" class="hidden"></div>
+      <div class="checkin-today card p-6">
         <div class="flex items-center justify-between"><h2 class="display text-3xl">Checked in today</h2><span id="todayCount" class="rounded-full border border-line px-3.5 py-1.5 text-sm font-semibold text-mute"></span></div>
         <div id="todayList" class="mt-3 max-h-[560px] overflow-y-auto"></div>
+      </div>
       </div>
     </div>
   </main>
