@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#141518" />
-  <title>Members · IronPulse Gym</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <title>Members · ChargeUp Gym</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/app.css" />
@@ -164,7 +165,7 @@
   function showPass(m, qr, pin) {
     openModal('Member registered', `
       <div class="rounded-[26px] bg-lime p-5 text-ink">
-        <div class="flex items-center justify-between"><span class="display text-xl">IronPulse</span>${statusBadge(m.status).replace('bg-lime/15 text-lime', 'bg-ink text-lime')}</div>
+        <div class="flex items-center justify-between"><span class="display text-xl">ChargeUp</span>${statusBadge(m.status).replace('bg-lime/15 text-lime', 'bg-ink text-lime')}</div>
         <img src="${qr}" alt="QR code" class="mx-auto my-4 h-44 w-44 rounded-2xl bg-white p-3" />
         <p class="display text-3xl leading-none">${escapeHtml(m.full_name)}</p>
         <p class="font-mono text-sm text-lime-deep">${escapeHtml(m.member_code)} · ${planName(m.current_plan).toUpperCase()}</p>

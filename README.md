@@ -1,4 +1,6 @@
-# IronPulse Gym – Membership & Check-in System (CS-19)
+# ChargeUp Gym – Membership & Check-in System (CS-19)
+
+> **Keep your membership energized.**
 
 ELEC3 (Node.js) final project.
 
@@ -94,7 +96,7 @@ You need a Hostinger plan that includes **Node.js Web Apps** (Business Web Hosti
 
 **Updating:** upload the new zip and redeploy. Before redeploying, download `data/gym.sqlite` with the File Manager as a backup, because a redeploy can replace the app folder. Upload it back to `data/` if your members disappear.
 
-**Troubleshooting:** check the deployment **Logs** in hPanel. The app prints `Gym Check-in System running on port …` when it starts. `GET /api/health` returns `{"ok":true}`.
+**Troubleshooting:** check the deployment **Logs** in hPanel. The app prints `ChargeUp Gym running on port …` when it starts. `GET /api/health` returns `{"ok":true}`.
 
 ## Project structure
 

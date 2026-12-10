@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#141518" />
-  <title>Member portal · IronPulse Gym</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <title>Member portal · ChargeUp Gym</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/app.css" />
@@ -14,7 +15,7 @@
 <body class="min-h-screen pb-12">
   <header class="no-print mx-auto flex max-w-6xl items-center gap-3 px-4 pt-5 sm:px-8 sm:pt-7">
     <a href="/member" class="display flex items-center gap-2.5 text-2xl sm:text-[30px]">
-      <span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>IronPulse
+      <span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>ChargeUp
     </a>
     <span class="rounded-full border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-mute">Member</span>
     <button id="logoutBtn" class="btn-ghost ml-auto hidden h-10 w-10" title="Log out"></button>
@@ -28,7 +29,7 @@
   } = Gym;
   const app = document.getElementById('app');
   const logoutBtn = document.getElementById('logoutBtn');
-  document.getElementById('logoMark').innerHTML = icon('check', 20, 3);
+  document.getElementById('logoMark').innerHTML = Gym.logoMark(34);
   logoutBtn.innerHTML = icon('logout', 18);
 
   const KEY = 'gym_member_token';
@@ -54,7 +55,7 @@
       <div class="mx-auto max-w-md">
         <div class="relative h-48 overflow-hidden rounded-t-[30px] bg-lime p-7 text-ink">
           <div class="hidden sm:block">${plates(300, 192, 0.55)}</div>
-          <p class="relative text-[11px] font-extrabold tracking-[0.12em]">IRONPULSE GYM</p>
+          <p class="relative text-[11px] font-extrabold tracking-[0.12em]">CHARGEUP GYM</p>
           <h1 class="display relative mt-2 text-6xl leading-[0.9]">Member<br>login</h1>
         </div>
         <form id="loginForm" class="rounded-b-[30px] bg-panel p-6 sm:p-7">
@@ -140,7 +141,7 @@
       <div class="mt-5 grid gap-5 lg:grid-cols-[380px_1fr]">
         <section>
           <div id="pass" class="rounded-[30px] p-6 ${expired ? 'border border-danger/40 bg-panel text-paper' : 'bg-lime text-ink'}">
-            <div class="flex items-center justify-between"><span class="display text-2xl">IronPulse</span>
+            <div class="flex items-center justify-between"><span class="display text-2xl">ChargeUp</span>
               <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span></div>
             <div class="mx-auto my-5 h-52 w-52 rounded-3xl bg-white p-4"><img src="${d.qr}" alt="Your check-in QR code" class="h-full w-full" /></div>
             <p class="display text-4xl leading-none">${escapeHtml(m.full_name)}</p>

@@ -23,7 +23,7 @@ async function main() {
   app.listen(PORT, () => {
     console.log(`====================================`);
     const url = `http://localhost:${PORT}`;
-    console.log(`Gym Check-in System is running\n`);
+    console.log(`ChargeUp Gym is running\n`);
     console.log(`Local:    ${url}`);
     console.log(`----------------------------------`);
     console.log(`Database: ${DB_PATH}`);

@@ -1,5 +1,5 @@
 {
-  "name": "gym-checkin-system",
+  "name": "chargeup-gym",
   "version": "1.0.0",
   "description": "CS-19 Gym Membership and Check-in System (ELEC3 Node.js final project)",
   "main": "server.js",

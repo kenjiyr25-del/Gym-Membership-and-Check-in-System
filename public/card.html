@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#141518" />
-  <title>Print member pass · IronPulse Gym</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <title>Print member pass · ChargeUp Gym</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/app.css" />
@@ -13,7 +14,7 @@
 </head>
 <body class="min-h-screen">
   <main class="mx-auto max-w-sm px-4 py-8">
-    <a href="/card" class="display no-print flex items-center gap-2.5 text-2xl"><span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>IronPulse</a>
+    <a href="/card" class="display no-print flex items-center gap-2.5 text-2xl"><span id="logoMark" class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink"></span>ChargeUp</a>
     <h1 class="display mt-6 text-6xl leading-[0.92]">Member<br>pass</h1>
     <form id="lookup" class="no-print mt-5 flex items-center gap-2 rounded-full bg-panel p-1.5 pl-5">
       <input name="code" placeholder="Member ID, e.g. GYM-0001" class="min-w-0 flex-1 bg-transparent font-mono uppercase text-paper placeholder-mute focus:outline-none" />
@@ -25,7 +26,7 @@
 <script>
 (async function () {
   const { escapeHtml, formatDate, planName, battery, icon } = Gym;
-  document.getElementById('logoMark').innerHTML = icon('check', 20, 3);
+  document.getElementById('logoMark').innerHTML = Gym.logoMark(34);
   const params = new URLSearchParams(location.search);
   const form = document.getElementById('lookup');
   const code = params.get('code');
@@ -46,7 +47,7 @@
   const expired = m.status === 'expired' || m.status === 'none';
   el.innerHTML = `
     <div class="rounded-[30px] p-6 ${expired ? 'border border-danger/40 bg-panel text-paper' : 'bg-lime text-ink'}">
-      <div class="flex items-center justify-between"><span class="display text-2xl">IronPulse</span>
+      <div class="flex items-center justify-between"><span class="display text-2xl">ChargeUp</span>
         <span class="tag ${expired ? 'bg-danger text-ink' : 'bg-ink text-lime'}">${statusText}</span></div>
       <div class="mx-auto my-5 h-52 w-52 rounded-3xl bg-white p-4"><img src="${m.qr}" alt="Member QR code" class="h-full w-full" /></div>
       <p class="display text-4xl leading-none">${escapeHtml(m.full_name)}</p>

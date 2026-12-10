@@ -90,6 +90,13 @@
     return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
   }
 
+  const LOGO_ART = '<rect x="6" y="25" width="5" height="14" rx="2"/><rect x="13" y="17" width="6" height="30" rx="2.5"/><rect x="21" y="23" width="22" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="3.2"/><rect x="25" y="27" width="4" height="10" rx="1"/><rect x="30" y="27" width="4" height="10" rx="1"/><rect x="35" y="27" width="4" height="10" rx="1"/><rect x="45" y="17" width="6" height="30" rx="2.5"/><rect x="53" y="25" width="5" height="14" rx="2"/>';
+
+  // ChargeUp logo: dumbbell whose bar is a charged battery. Uses the text colour of its parent.
+  function logoMark(size = 34) {
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${LOGO_ART}</svg>`;
+  }
+
   // ---------- avatars ----------
   const AVATAR_COLORS = ['#D4FF3A', '#7DD3FC', '#FCA5A5', '#C4B5FD', '#FDBA74', '#86EFAC', '#F9A8D4', '#FDE68A'];
   function avatar(name, seed, size = 36) {
@@ -159,17 +166,14 @@
   const PLAN_NAMES = { daily: 'Daily', monthly: 'Monthly', annual: 'Annual' };
   const planName = (code) => PLAN_NAMES[code] || '—';
 
-  // Barbell plates drawn in SVG, used as the hero graphic
+  // Hero graphic: the ChargeUp dumbbell-battery logo, drawn large and cropped by the right edge.
+  // Same arguments as before (width, height, k) so every page keeps working.
   function plates(width = 330, height = 300, k = 1) {
-    const cx = width - 150 * k;
-    const cy = height * 0.52;
-    let s = `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="pointer-events-none absolute bottom-0 right-0" aria-hidden="true">`;
-    s += `<rect x="${cx - 170 * k}" y="${cy - 6 * k}" width="${width}" height="${12 * k}" rx="${6 * k}" fill="#141518"/>`;
-    [[0, 100], [48, 78], [86, 58]].forEach(([dx, r]) => {
-      s += `<circle cx="${cx + dx * k}" cy="${cy}" r="${r * k}" fill="#141518"/><circle cx="${cx + dx * k}" cy="${cy}" r="${(r - 12) * k}" fill="none" stroke="#D4FF3A" stroke-opacity=".25" stroke-width="2"/>`;
-    });
-    s += `<circle cx="${cx + 86 * k}" cy="${cy}" r="${14 * k}" fill="#D4FF3A"/></svg>`;
-    return s;
+    const s = (width * 0.72) / 52; // the logo art is 52 units wide
+    const tx = width * 1.06 - 58 * s;
+    const ty = height * 0.52 - 32 * s;
+    return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="pointer-events-none absolute bottom-0 right-0" aria-hidden="true">
+      <g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${s.toFixed(3)})" fill="#141518" color="#141518">${LOGO_ART}</g></svg>`;
   }
 
   function toast(message, type = 'info') {
@@ -194,7 +198,7 @@
     nav.innerHTML = `
       <header class="mx-auto flex max-w-7xl items-center gap-4 px-4 pt-5 sm:gap-6 sm:px-8 sm:pt-7">
         <a href="/" class="display flex items-center gap-2.5 text-2xl sm:text-[30px]">
-          <span class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink">${icon('check', 20, 3)}</span>IronPulse
+          <span class="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink">${logoMark(34)}</span>ChargeUp
         </a>
         <nav class="hidden items-center gap-1 rounded-full bg-panel p-1.5 md:flex">
           ${links.map(([key, href, label]) => `<a href="${href}" class="rounded-full px-5 py-2.5 text-sm font-semibold ${key === active ? 'bg-paper text-ink' : 'text-mute hover:text-paper'}">${label}</a>`).join('')}
@@ -222,7 +226,7 @@
       <form class="w-full max-w-sm overflow-hidden rounded-[30px] bg-panel">
         <div class="relative h-36 overflow-hidden bg-lime p-6 text-ink">
           ${plates(240, 144, 0.55)}
-          <p class="text-[11px] font-extrabold tracking-[0.12em]">IRONPULSE GYM</p>
+          <p class="text-[11px] font-extrabold tracking-[0.12em]">CHARGEUP GYM</p>
           <h2 class="display mt-2 text-5xl leading-none">Staff<br>login</h2>
         </div>
         <div class="p-6">
@@ -276,7 +280,7 @@
 
   window.Gym = {
     Auth, api, escapeHtml, peso, formatDate, formatTime, formatDateTime, longDate,
-    icon, avatar, battery, batteryCell, batteryColor, daysLeftText, statusBadge, planName, plates,
+    icon, logoMark, avatar, battery, batteryCell, batteryColor, daysLeftText, statusBadge, planName, plates,
     toast, renderNav, requireLogin, showLogin,
   };
 }());
