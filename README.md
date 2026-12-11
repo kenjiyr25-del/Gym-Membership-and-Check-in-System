@@ -85,6 +85,74 @@ Members open **`/member`** (on Hostinger: `https://your-domain/member`) and log 
 - **Demo data:** every demo member's PIN is **`2468`**.
 - **Older databases:** a database made by an older version gets the new PIN column added automatically on start. Existing members have no PIN until staff set one.
 
+## System architecture
+
+```mermaid
+flowchart TB
+    subgraph CLIENTS["Clients"]
+        STAFF["Staff browser<br/>owner and front desk"]
+        MEMBER["Member phone PWA<br/>QR pass, offline cache"]
+    end
+
+    STRIPE["Stripe Checkout<br/>hosted payment page"]
+
+    subgraph SERVER["Express server - server.js"]
+        MW["Middleware<br/>logger, security headers,<br/>PIN roles, member token, validation"]
+
+        subgraph ROUTES["Routes - src/routes"]
+            STAFFAPI["Staff API<br/>members, checkins,<br/>payments, stats"]
+            MEMBERAPI["Member API<br/>login, my pass, PIN"]
+            STRIPEAPI["Stripe routes<br/>config, confirm, webhook"]
+            STATIC["Static pages<br/>public folder"]
+        end
+
+        subgraph SERVICES["Services - src/services"]
+            MEMBERSHIP["Membership<br/>plans, expiry, battery"]
+            RECORDS["Members and payments<br/>records, renewals"]
+            AUTH["Member auth<br/>PIN hash, tokens, lockout"]
+            STRIPESVC["Stripe service<br/>checkout sessions"]
+            DATES["Date utils<br/>time zone math"]
+        end
+    end
+
+    DB[("SQLite via sql.js<br/>data/gym.sqlite")]
+
+    STAFF -->|x-staff-pin| MW
+    MEMBER -->|x-member-token| MW
+    STAFF --> STATIC
+    MEMBER --> STATIC
+    MEMBER -->|pays on phone| STRIPE
+
+    MW --> STAFFAPI
+    MW --> MEMBERAPI
+    MW --> STRIPEAPI
+
+    STAFFAPI --> MEMBERSHIP
+    STAFFAPI --> RECORDS
+    STAFFAPI --> STRIPESVC
+    MEMBERAPI --> AUTH
+    MEMBERAPI --> MEMBERSHIP
+    MEMBERAPI --> STRIPESVC
+    STRIPEAPI --> STRIPESVC
+
+    STRIPE -->|signed webhook| STRIPEAPI
+    STRIPESVC -->|create and check session| STRIPE
+    STRIPESVC --> RECORDS
+    MEMBERSHIP --> DATES
+
+    RECORDS --> DB
+    AUTH --> DB
+```
+
+**How the parts fit together**
+
+- **Clients:** staff use the dashboard, members, check-in and payments pages in a browser and log in with the owner or front-desk PIN, which is sent as the `x-staff-pin` header. Members use `/member`, an installable PWA whose service worker caches the page so the QR pass opens offline. Members log in with their member ID and PIN and send the token as `x-member-token`.
+- **Middleware:** every request passes through the request logger and security headers. `identify` then attaches the staff role, and `requireRole`, `requireMember` and `validateBody` guard each route.
+- **Routes → services:** routes stay thin. The business rules live in `src/services/`: plan expiry, status and battery in `membership.js`, member and payment records, member login security in `memberAuth.js`, and Stripe Checkout in `stripe.js`. All date math goes through `src/utils/dates.js` using `APP_TZ`.
+- **Check-in flow:** the camera reads a QR pass and calls `POST /api/checkins`. The membership rules allow the member in (`active` / `expiring`) or deny them (`expired` / `none`). A repeat scan within 30 minutes is not counted twice.
+- **Payment flow:** the server creates a Stripe Checkout session, and the member pays on Stripe's page. The plan is recorded only after Stripe reports the session as paid, through the signed webhook or the `/confirm` return page. The saved `stripe_session_id` prevents the same payment from being recorded twice.
+- **Storage:** SQLite runs in WebAssembly (`sql.js`), so no native build is needed. Each write is saved to `data/gym.sqlite`, or to `DB_PATH` if set.
+
 ## Tech stack
 
 Node.js · Express · SQLite (via `sql.js`, no native build needed) · Tailwind CSS · Chart.js · `qrcode` · `html5-qrcode` · Jest + Supertest
